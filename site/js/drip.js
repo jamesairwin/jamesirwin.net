@@ -16,7 +16,8 @@
   var CLOTH = !!(document.currentScript && document.currentScript.hasAttribute("data-cloth"));
 
   var MAX_DRIPS = 20;
-  var PAD = 8;         // px of room left/right of each image for shadows
+  var PAD = CLOTH ? 24 : 8;   // px of room left/right of each image: shadows, and the cloth's bulging edges
+  var PAD_TOP = CLOTH ? 16 : 0;
   var MAX_DPR = 2;
 
   // ---------- WebGL setup ----------
@@ -90,11 +91,20 @@
     "  h += (1.0 - 4.0 * dot(c, c)) * 1.2 * breath;",
     "  return h * (0.75 + 0.25 * breath);",
     "}",
+    // How far the outline bulges out (+) or pulls in (-) at a point, following the cloth.
+    "float edgeAmp() { return u_cloth * 4.5 * clamp(u_size.x / 300.0, 0.5, 1.3); }",
+    "float edgeOff(vec2 p) {",
+    "  if (u_cloth < 0.5) return 0.0;",
+    "  return clothH(clamp(p / u_size, 0.0, 1.0)) * edgeAmp();",
+    "}",
+    "float bottomY(float x) { return u_size.y + edgeOff(vec2(x, u_size.y)); }",
     "vec3 imageColor(vec2 p) {",
-    "  vec2 n = p / u_size;",
-    "  if (u_cloth < 0.5) return texture2D(u_tex, clamp(n, 0.0, 1.0)).rgb;",
-    // Fade out towards the bottom edge so the image joins its drips seamlessly.
-    "  float f = 1.0 - smoothstep(u_size.y - 40.0, u_size.y - 2.0, p.y);",
+    "  if (u_cloth < 0.5) return texture2D(u_tex, clamp(p / u_size, 0.0, 1.0)).rgb;",
+    // Map the point inside the moving outline back onto the picture, so it stretches with the edges.
+    "  vec2 hs = u_size * 0.5;",
+    "  vec2 n = (p - hs) / (hs + edgeOff(p)) * 0.5 + 0.5;",
+    // Fade the folds out towards the bottom edge so the image joins its drips seamlessly.
+    "  float f = 1.0 - smoothstep(1.0 - 40.0 / u_size.y, 1.0 - 2.0 / u_size.y, n.y);",
     "  float e = 0.004;",
     "  vec2 g = vec2(clothH(n + vec2(e, 0.0)) - clothH(n - vec2(e, 0.0)),",
     "                clothH(n + vec2(0.0, e)) - clothH(n - vec2(0.0, e))) / (2.0 * e) * f;",
@@ -114,7 +124,7 @@
     //   0.80-1.00  the drop at the tip breaks off, falls (accelerating) and shrinks away
     // Each new cycle starts a fresh drip at a slightly different spot along the edge.
     // Returns the drip's signed distance; L gets its current length.
-    "float drip(vec2 p, vec4 dr, out float L) {",
+    "float drip(vec2 p, vec4 dr, float H, out float L) {",
     "  float period = 9.0 + 12.0 * fract(dr.w * 7.13);",
     "  float c = u_time / period + dr.w;",
     "  float s = fract(c);",
@@ -127,7 +137,6 @@
     "  float neck = (1.0 - smoothstep(0.72, 0.92, s)) * appear;",
     "  float r1 = rMax * neck;",
     "  float r2 = dr.y * 0.8 * neck;",
-    "  float H = u_size.y;",
     "  float d = 1e5;",
     "  if (r1 > 0.25) {",
     "    float h = max(L + r1 - r2, r1 - r2 + 0.5);",
@@ -142,13 +151,21 @@
     "  return d;",
     "}",
 
-    // Signed distance to the whole liquid shape: the image rectangle plus its drips, smoothly joined.
+    // Signed distance to the image outline (which moves with the cloth, if on).
+    "float outline(vec2 p) {",
+    "  vec2 hs = u_size * 0.5;",
+    "  return sdBox(p - hs, hs + edgeOff(p));",
+    "}",
+
+    // Signed distance to the whole liquid shape: the image outline plus its drips, smoothly joined.
+    // The drips hang from wherever the bottom edge currently is.
     "float shape(vec2 p) {",
-    "  float d = sdBox(p - u_size * 0.5, u_size * 0.5);",
+    "  float d = outline(p);",
+    "  float hb = bottomY(p.x);",
     "  float L;",
     "  for (int i = 0; i < " + MAX_DRIPS + "; i++) {",
     "    if (i >= u_count) break;",
-    "    d = smin(d, drip(p, u_drip[i], L), 6.0);",
+    "    d = smin(d, drip(p, u_drip[i], hb, L), 6.0);",
     "  }",
     "  return d;",
     "}",
@@ -156,17 +173,24 @@
     "void main() {",
     "  vec2 p = v_p;",
     "  float W = u_size.x, H = u_size.y;",
-    // Above the melt zone: just the image.
-    "  if (p.y < H - 18.0) {",
-    "    if (p.x < 0.0 || p.x > W) discard;",
-    "    gl_FragColor = vec4(imageColor(p), 1.0);",
+    // Above the melt zone: just the image (with a moving outline if the cloth effect is on).
+    "  if (p.y < H - 18.0 - 3.0 * edgeAmp()) {",
+    "    if (u_cloth < 0.5) {",
+    "      if (p.x < 0.0 || p.x > W || p.y < 0.0) discard;",
+    "      gl_FragColor = vec4(imageColor(p), 1.0);",
+    "      return;",
+    "    }",
+    "    float a0 = 1.0 - smoothstep(-u_aa, u_aa, outline(p));",
+    "    if (a0 <= 0.001) discard;",
+    "    gl_FragColor = vec4(imageColor(p) * a0, a0);",
     "    return;",
     "  }",
+    "  float hb = bottomY(p.x);",
     "  float d = shape(p);",
     "  float alpha = 1.0 - smoothstep(-u_aa, u_aa, d);",
     // Soft shadow cast down and to the right, only below the image's bottom edge.
     "  float ds = shape(p - vec2(2.0, 4.0));",
-    "  float shadow = (1.0 - smoothstep(-2.0, 4.0, ds)) * 0.2 * smoothstep(H - 2.0, H + 4.0, p.y);",
+    "  float shadow = (1.0 - smoothstep(-2.0, 4.0, ds)) * 0.2 * smoothstep(hb - 2.0, hb + 4.0, p.y);",
     "  if (alpha <= 0.001) {",
     "    if (shadow <= 0.001) discard;",
     "    gl_FragColor = vec4(0.0, 0.0, 0.0, shadow);",
@@ -174,12 +198,12 @@
     "  }",
     // Colour: the image itself stays put; below its edge the liquid carries the colours of the bottom
     // row of pixels, with a slight wobble. (Nothing here moves upwards.)
-    "  float below = max(p.y - H, 0.0);",
-    "  float sy = p.y < H ? p.y : H - 0.5 - 3.0 * exp(-below / 20.0);",
-    "  float k = smoothstep(H, H + 10.0, p.y);",
+    "  float below = max(p.y - hb, 0.0);",
+    "  float sy = H - 0.5 - 3.0 * exp(-below / 20.0);",
+    "  float k = smoothstep(hb, hb + 10.0, p.y);",
     "  float sx = p.x + sin(p.y * 0.08 + u_time * 0.3) * 1.5 * k;",
     "  vec2 uv = clamp(vec2(sx, sy) / u_size, 0.5 / u_size, 1.0 - 0.5 / u_size);",
-    "  vec3 col = p.y < H ? imageColor(p) : texture2D(u_tex, uv).rgb;",
+    "  vec3 col = p.y < hb ? imageColor(p) : texture2D(u_tex, uv).rgb;",
     // Thickness: treat the liquid as a rounded bead and light it from the top left.
     "  float gx = shape(p + vec2(1.0, 0.0)) - d;",
     "  float gy = shape(p + vec2(0.0, 1.0)) - d;",
@@ -190,7 +214,7 @@
     "  float diff = clamp(dot(n, Ld), 0.0, 1.0);",
     "  float spec = pow(clamp(dot(reflect(-Ld, n), vec3(0.0, 0.0, 1.0)), 0.0, 1.0), 28.0);",
     "  vec3 lit = col * (0.55 + 0.6 * diff) + vec3(spec) * 0.55;",
-    "  col = mix(col, lit, smoothstep(H - 12.0, H - 2.0, p.y));",
+    "  col = mix(col, lit, smoothstep(hb - 12.0, hb - 2.0, p.y));",
     "  float a = alpha + shadow * (1.0 - alpha);",
     "  gl_FragColor = vec4(col * alpha, a);",
     "}"
@@ -284,7 +308,7 @@
     }
     t.drips = data;
     t.count = count;
-    t.ext = maxLen + 14; // room below the image for drips, falling drops and shadow
+    t.ext = maxLen + 14 + PAD_TOP; // room below the image for drips, falling drops, shadow (and cloth)
   }
 
   function upload(t) {
@@ -367,14 +391,14 @@
     gl.uniform2f(U.u_view, vw, vh);
     gl.uniform1f(U.u_time, (now - t0) / 1000);
     gl.uniform1f(U.u_aa, 0.75);
-    gl.uniform2f(U.u_origin, -PAD, 0);
+    gl.uniform2f(U.u_origin, -PAD, -PAD_TOP);
     // Bottom rows first, so drips from the row above run over the images below.
     for (var i = tiles.length - 1; i >= 0; i--) {
       var t = tiles[i];
       if (!t.ready) continue;
       var r = t.img.getBoundingClientRect();
-      var x = r.left + t.offX - PAD, y = r.top + t.offY;
-      var w = t.W + PAD * 2, h = t.H + t.ext;
+      var x = r.left + t.offX - PAD, y = r.top + t.offY - PAD_TOP;
+      var w = t.W + PAD * 2, h = t.H + t.ext + PAD_TOP;
       if (y > vh || y + h < 0 || x > vw || x + w < 0) continue;
       gl.uniform4f(U.u_rect, x, y, w, h);
       gl.uniform2f(U.u_size, t.W, t.H);
