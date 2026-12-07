@@ -2,7 +2,7 @@
 //
 // One fixed, transparent WebGL canvas sits behind the page content. For each grid tile it redraws the
 // post image with its bottom edge melting: thick, lit drips that run out into the green and the gaps
-// below, slowly growing and shrinking. The real <img> stays in the page (invisible) so links, focus,
+// below. Each drip grows downwards, its drop breaks off and falls, and a new one starts; nothing moves up. The real <img> stays in the page (invisible) so links, focus,
 // screen readers and search engines are unaffected. If WebGL is missing, the context is lost, or the
 // visitor prefers reduced motion, nothing changes and the plain grid shows.
 (function () {
@@ -12,7 +12,7 @@
   if (!grid) return;
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-  var MAX_DRIPS = 12;
+  var MAX_DRIPS = 20;
   var PAD = 8;         // px of room left/right of each image for shadows
   var MAX_DPR = 2;
 
@@ -49,6 +49,7 @@
     "uniform float u_aa;",
     "uniform vec4 u_drip[" + MAX_DRIPS + "];", // centre x, radius, max length, phase
     "uniform int u_count;",
+    "uniform float u_spread;",       // how far a drip's position moves between cycles (px)
     "varying vec2 v_p;",             // local px: (0,0) = image top-left, y down
 
     "float smin(float a, float b, float k) {",
@@ -69,28 +70,49 @@
     "  if (k > a * h) return length(p - vec2(0.0, h)) - r2;",
     "  return dot(p, vec2(a, b)) - r1;",
     "}",
-    // Drip length now: slow, irregular swelling and receding (two out-of-step sine waves).
-    "float dripLen(vec4 d) {",
-    "  float s = 0.07 + 0.06 * fract(d.w * 7.13);",
-    "  return d.z * (0.6 + 0.24 * sin(u_time * s + d.w) + 0.16 * sin(u_time * s * 1.73 + d.w * 2.1));",
+    "float hash(float n) { return fract(sin(n) * 43758.5453); }",
+
+    // One drip's life, which only ever moves downwards:
+    //   0.00-0.80  grows down from the edge, slowing as it lengthens (thick liquid)
+    //   0.72-0.92  the neck thins away to nothing
+    //   0.80-1.00  the drop at the tip breaks off, falls (accelerating) and shrinks away
+    // Each new cycle starts a fresh drip at a slightly different spot along the edge.
+    // Returns the drip's signed distance; L gets its current length.
+    "float drip(vec2 p, vec4 dr, out float L) {",
+    "  float period = 9.0 + 12.0 * fract(dr.w * 7.13);",
+    "  float c = u_time / period + dr.w;",
+    "  float s = fract(c);",
+    "  float cx = dr.x + (hash(floor(c) * 13.7 + dr.w) - 0.5) * u_spread;",
+    "  float rMax = dr.y * 1.9;",
+    "  cx = clamp(cx, rMax, u_size.x - rMax);",
+    "  float g = smoothstep(0.0, 0.8, s);",
+    "  L = dr.z * (1.0 - (1.0 - g) * (1.0 - g));",
+    "  float appear = smoothstep(0.0, 0.08, s);",
+    "  float neck = (1.0 - smoothstep(0.72, 0.92, s)) * appear;",
+    "  float r1 = rMax * neck;",
+    "  float r2 = dr.y * 0.8 * neck;",
+    "  float H = u_size.y;",
+    "  float d = 1e5;",
+    "  if (r1 > 0.25) {",
+    "    float h = max(L + r1 - r2, r1 - r2 + 0.5);",
+    "    d = sdUnevenCapsule(p - vec2(cx, H - r1), r1, r2, h);",
+    "  }",
+    "  float fall = pow(smoothstep(0.8, 1.0, s), 2.0) * (40.0 + dr.z * 0.6);",
+    "  float rb = dr.y * 1.08 * appear * (1.0 - smoothstep(0.86, 1.0, s));",
+    "  if (rb > 0.25) {",
+    "    float bulb = length(p - vec2(cx, H + L - dr.y * 0.5 + fall)) - rb;", // the heavier drop at the tip
+    "    d = smin(d, bulb, max(r2, 0.3) * 0.9);",
+    "  }",
+    "  return d;",
     "}",
-    "float dripX(vec4 d) { return d.x + sin(u_time * 0.05 + d.w * 3.0) * 1.2; }",
 
     // Signed distance to the whole liquid shape: the image rectangle plus its drips, smoothly joined.
     "float shape(vec2 p) {",
     "  float d = sdBox(p - u_size * 0.5, u_size * 0.5);",
+    "  float L;",
     "  for (int i = 0; i < " + MAX_DRIPS + "; i++) {",
     "    if (i >= u_count) break;",
-    "    vec4 dr = u_drip[i];",
-    "    float L = dripLen(dr);",
-    "    float r1 = dr.y * 1.9;",
-    "    float r2 = dr.y * 0.8;",
-    "    vec2 q = p - vec2(dripX(dr), u_size.y - r1);",
-    "    float h = max(L + r1 - r2, r1 - r2 + 0.5);",
-    "    float c = sdUnevenCapsule(q, r1, r2, h);",
-    "    float bulb = length(q - vec2(0.0, h + r2 * 0.35)) - r2 * 1.35;", // the heavier drop at the tip
-    "    c = smin(c, bulb, r2 * 0.9);",
-    "    d = smin(d, c, 6.0);",
+    "    d = smin(d, drip(p, u_drip[i], L), 6.0);",
     "  }",
     "  return d;",
     "}",
@@ -114,20 +136,12 @@
     "    gl_FragColor = vec4(0.0, 0.0, 0.0, shadow);",
     "    return;",
     "  }",
-    // Colour: stretch the bottom strip of the image down through the drips, with a slight liquid wobble.
-    "  float m = 16.0;",
-    "  float Lx = 0.0;",
-    "  for (int i = 0; i < " + MAX_DRIPS + "; i++) {",
-    "    if (i >= u_count) break;",
-    "    vec4 dr = u_drip[i];",
-    "    float r1 = dr.y * 1.9;",
-    "    float dx = (p.x - dripX(dr)) / (r1 * 1.3);",
-    "    Lx = max(Lx, (dripLen(dr) + dr.y * 2.0) * exp(-dx * dx));",
-    "  }",
-    "  float y0 = H - m;",
-    "  float sy = y0 + (p.y - y0) * m / (m + Lx);",
-    "  float k = smoothstep(y0, H + 10.0, p.y);",
-    "  float sx = p.x + sin(p.y * 0.08 + u_time * 0.15) * 1.5 * k;",
+    // Colour: the image itself stays put; below its edge the liquid carries the colours of the bottom
+    // row of pixels, with a slight wobble. (Nothing here moves upwards.)
+    "  float below = max(p.y - H, 0.0);",
+    "  float sy = p.y < H ? p.y : H - 0.5 - 3.0 * exp(-below / 20.0);",
+    "  float k = smoothstep(H, H + 10.0, p.y);",
+    "  float sx = p.x + sin(p.y * 0.08 + u_time * 0.3) * 1.5 * k;",
     "  vec2 uv = clamp(vec2(sx, sy) / u_size, 0.5 / u_size, 1.0 - 0.5 / u_size);",
     "  vec3 col = texture2D(u_tex, uv).rgb;",
     // Thickness: treat the liquid as a rounded bead and light it from the top left.
@@ -174,7 +188,7 @@
   gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
   var U = {};
-  ["u_rect", "u_view", "u_origin", "u_tex", "u_size", "u_time", "u_aa", "u_drip", "u_count"].forEach(function (n) {
+  ["u_rect", "u_view", "u_origin", "u_tex", "u_size", "u_time", "u_aa", "u_drip", "u_count", "u_spread"].forEach(function (n) {
     U[n] = gl.getUniformLocation(prog, n);
   });
   gl.uniform1i(U.u_tex, 0);
@@ -215,9 +229,10 @@
   function makeDrips(t) {
     var rand = seededRandom(t.img.currentSrc || t.img.src);
     var scale = Math.min(1.3, Math.max(0.6, t.W / 300));
-    var count = Math.max(3, Math.min(MAX_DRIPS, Math.round(t.W / 40)));
+    var count = Math.max(4, Math.min(MAX_DRIPS, Math.round(t.W / 22)));
     var data = new Float32Array(MAX_DRIPS * 4);
     var maxLen = 0;
+    t.spread = t.W / count;
     for (var i = 0; i < count; i++) {
       var radius = (2.2 + 3.6 * rand()) * scale;
       var r1 = radius * 1.9;
@@ -228,11 +243,11 @@
       data[i * 4 + 1] = radius;
       data[i * 4 + 2] = len;
       data[i * 4 + 3] = rand() * 100;
-      maxLen = Math.max(maxLen, len + radius * 4);
+      maxLen = Math.max(maxLen, len * 1.6 + 40 + radius * 3); // length + falling drop
     }
     t.drips = data;
     t.count = count;
-    t.ext = maxLen + 14; // room below the image for drips, bulbs and shadow
+    t.ext = maxLen + 14; // room below the image for drips, falling drops and shadow
   }
 
   function upload(t) {
@@ -328,6 +343,7 @@
       gl.uniform2f(U.u_size, t.W, t.H);
       gl.uniform4fv(U.u_drip, t.drips);
       gl.uniform1i(U.u_count, t.count);
+      gl.uniform1f(U.u_spread, t.spread);
       gl.bindTexture(gl.TEXTURE_2D, t.tex);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
