@@ -383,7 +383,13 @@ p {
     padding-top: 40px;
   }
 
-  /* The grid stays 3 columns, as on desktop; only the gap and play icon shrink. */
+  /* The grid stays 3 columns, as on desktop; only the gap and play icon shrink.
+     Its outer margins match the gap between squares, so the grid sits wider than the page padding. */
+  .grid {
+    margin-right: calc(var(--grid-gap) - var(--content-pad));
+    margin-left: calc(var(--grid-gap) - var(--content-pad));
+  }
+
   .tile-play {
     width: 32px;
     height: 32px;
