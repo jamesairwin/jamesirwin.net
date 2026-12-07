@@ -1,13 +1,31 @@
 /* jamesirwin.net — one stylesheet for every page.
    Values follow design-notes.md (the original Squarespace theme). */
 
+/* Heros Web: TeX Gyre Heros (a free Helvetica clone), subset to Latin and renamed.
+   Licence: assets/fonts/GUST-FONT-LICENSE.txt */
+@font-face {
+  font-family: "Heros Web";
+  src: url("assets/fonts/heros-web-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Heros Web";
+  src: url("assets/fonts/heros-web-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --bg: #00ff2b;          /* neon green: page, header, footer */
   --text: #000;
   --link: #001eff;        /* electric blue: links, active nav, icons */
   --field-bg: #fafafa;
   --field-border: #ccc;
-  --font: Arial, Helvetica, sans-serif;
+  --font: "Heros Web", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --edge: 35px;           /* header/footer side padding */
   --content-pad: 30px;    /* main content side padding */
   --grid-gap: 20px;
