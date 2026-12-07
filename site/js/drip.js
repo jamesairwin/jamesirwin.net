@@ -18,7 +18,7 @@
   }
 
   var MAX_DRIPS = 20;
-  var PAD = 8;         // px of room left/right of each image for shadows
+  var PAD = 16;        // px of room left/right of each image for shadows
   var MAX_DPR = 2;
 
   // ---------- WebGL setup ----------
@@ -81,30 +81,49 @@
     //   0.00-0.80  grows down from the edge, slowing as it lengthens (thick liquid)
     //   0.72-0.92  the neck thins away to nothing
     //   0.80-1.00  the drop at the tip breaks off, falls (accelerating) and shrinks away
-    // Each new cycle starts a fresh drip at a slightly different spot along the edge.
+    // Each new cycle starts a fresh drip at a slightly different spot along the edge, with its own
+    // length, thickness, lean, wiggle and lumpiness, so no two drips run the same way.
+    // The path is fixed for the whole cycle, so a drip only ever extends down it.
     // Returns the drip's signed distance; L gets its current length.
     "float drip(vec2 p, vec4 dr, float H, out float L) {",
     "  float period = 9.0 + 12.0 * fract(dr.w * 7.13);",
     "  float c = u_time / period + dr.w;",
     "  float s = fract(c);",
-    "  float cx = dr.x + (hash(floor(c) * 13.7 + dr.w) - 0.5) * u_spread;",
-    "  float rMax = dr.y * 1.9;",
+    "  float seed = floor(c) * 13.7 + dr.w;",
+    "  float rad = dr.y * (0.75 + 0.5 * hash(seed + 2.3));",   // thickness varies per drip
+    "  float len = dr.z * (0.55 + 0.7 * hash(seed + 1.1));",   // so does length
+    "  float cx = dr.x + (hash(seed) - 0.5) * u_spread;",
+    "  float rMax = rad * 1.9;",
     "  cx = clamp(cx, rMax, u_size.x - rMax);",
+    // The path: a slight lean, plus a gentle wander that grows with depth (a few px at most).
+      "  float lean = (hash(seed + 3.7) - 0.5) * 0.22;",
+    "  float reach = len * 1.6 + 40.0;",                        // keep the leaning tip and falling drop over the image
+    "  lean = clamp(lean, -(cx - rMax) / reach, (u_size.x - rMax - cx) / reach);",
+    "  float amp = (0.8 + 3.2 * hash(seed + 4.9)) * min(1.0, rad / 3.0);",
+    "  float f1 = 0.04 + 0.05 * hash(seed + 5.3), ph1 = 6.28 * hash(seed + 6.1);",
+    "  float f2 = 0.11 + 0.08 * hash(seed + 7.9), ph2 = 6.28 * hash(seed + 8.3);",
+    "  float y = max(p.y - H, 0.0);",
+    "  float wob = sin(y * f1 + ph1) - sin(ph1) + 0.4 * (sin(y * f2 + ph2) - sin(ph2));",
+    "  float off = lean * y + amp * wob * smoothstep(0.0, 25.0, y);",
+    "  vec2 q = vec2(p.x - off, p.y);",
     "  float g = smoothstep(0.0, 0.8, s);",
-    "  L = dr.z * (1.0 - (1.0 - g) * (1.0 - g));",
+    "  L = len * (1.0 - (1.0 - g) * (1.0 - g));",
     "  float appear = smoothstep(0.0, 0.08, s);",
     "  float neck = (1.0 - smoothstep(0.72, 0.92, s)) * appear;",
     "  float r1 = rMax * neck;",
-    "  float r2 = dr.y * 0.8 * neck;",
+    "  float r2 = rad * 0.8 * neck;",
     "  float d = 1e5;",
     "  if (r1 > 0.25) {",
     "    float h = max(L + r1 - r2, r1 - r2 + 0.5);",
-    "    d = sdUnevenCapsule(p - vec2(cx, H - r1), r1, r2, h);",
+    "    d = sdUnevenCapsule(q - vec2(cx, H - r1), r1, r2, h);",
+    // Lumpy width: the liquid bulges and pinches a little along its length.
+    "    float lump = sin(y * (0.09 + 0.07 * hash(seed + 9.7)) + 6.28 * hash(seed + 10.3));",
+    "    d -= lump * r2 * 0.28 * smoothstep(4.0, 14.0, y);",
     "  }",
-    "  float fall = pow(smoothstep(0.8, 1.0, s), 2.0) * (40.0 + dr.z * 0.6);",
-    "  float rb = dr.y * 1.08 * appear * (1.0 - smoothstep(0.86, 1.0, s));",
+    "  float fall = pow(smoothstep(0.8, 1.0, s), 2.0) * (40.0 + len * 0.6);",
+    "  float rb = rad * 1.08 * appear * (1.0 - smoothstep(0.86, 1.0, s));",
     "  if (rb > 0.25) {",
-    "    float bulb = length(p - vec2(cx, H + L - dr.y * 0.5 + fall)) - rb;", // the heavier drop at the tip
+    "    float bulb = length(q - vec2(cx, H + L - rad * 0.5 + fall)) - rb;", // the heavier drop at the tip
     "    d = smin(d, bulb, max(r2, 0.3) * 0.9);",
     "  }",
     "  return d;",
@@ -239,7 +258,7 @@
     t.spread = t.W / count;
     for (var i = 0; i < count; i++) {
       var radius = (2.2 + 3.6 * rand()) * scale;
-      var r1 = radius * 1.9;
+      var r1 = radius * 1.25 * 1.9;
       var cx = t.W * (i + 0.15 + 0.7 * rand()) / count;
       cx = Math.min(t.W - r1, Math.max(r1, cx));
       var len = 8 + Math.pow(rand(), 2.2) * 0.42 * t.box;
@@ -247,7 +266,7 @@
       data[i * 4 + 1] = radius;
       data[i * 4 + 2] = len;
       data[i * 4 + 3] = rand() * 100;
-      maxLen = Math.max(maxLen, len * 1.6 + 40 + radius * 3); // length + falling drop
+      maxLen = Math.max(maxLen, len * 1.25 * 1.6 + 40 + radius * 4); // longest cycle's length + falling drop
     }
     t.drips = data;
     t.count = count;
