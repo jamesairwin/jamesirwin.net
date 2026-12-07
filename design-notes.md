@@ -69,7 +69,7 @@ Headings are not bigger than body text. The hierarchy comes from weight and spac
   The rebuild does the same (`object-fit: contain`). Video tiles get a large white play icon in the centre, as on Squarespace.
 - Squarespace shows title or excerpt metadata on hover. The rebuild leaves it out: no hover captions (captions stay in the alt text).
 - Tiles open the post in a new tab, as do the footer social icons. Links in the About text open in the same tab.
-- 50 posts are shown, and there is no "load more".
+- Every post on the account is shown, and there is no "load more".
 - Captions in use look like: "Images from LoRA-BOT stream: 07.06.2026 at 19:41 - GPU NODE 220.130.209.122".
 
 ### Contact form

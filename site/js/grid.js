@@ -105,7 +105,7 @@
       var posts = (Array.isArray(data) ? data : (data && data.posts) || []).filter(isSafePost);
       if (!posts.length) return showMessage();
       var frag = document.createDocumentFragment();
-      posts.slice(0, 50).forEach(function (p, i) { frag.appendChild(tile(p, i)); });
+      posts.forEach(function (p, i) { frag.appendChild(tile(p, i)); });
       grid.appendChild(frag);
     })
     .catch(showMessage);

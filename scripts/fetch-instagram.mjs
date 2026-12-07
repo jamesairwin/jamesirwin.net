@@ -20,7 +20,10 @@ import path from "node:path";
 
 const OUT_DIR = path.resolve(process.argv[2] ?? "_site");
 const IMG_DIR = "ig";
-const LIMIT = 50;
+const LIMIT = Infinity;   // every post on the account; set a number (e.g. 50) to show only the latest ones
+const PAGE_SIZE = 100;    // posts per API request (the most Instagram allows)
+const MAX_PAGES = 50;     // safety stop: 5,000 posts
+const DOWNLOADS_AT_ONCE = 6;
 // children{...} returns a carousel's items in the same request, so its first image needs no extra call.
 const FIELDS = "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,children{media_type,media_url,thumbnail_url}";
 const GRAPH_VERSION = "v27.0";
@@ -153,11 +156,11 @@ async function instagramAccount() {
 async function fromInstagram() {
   if (!TOKEN) throw new Error("IG_TOKEN is not set");
   const igId = await instagramAccount();
-  // The API may return fewer posts per page than asked for, so follow the "after" cursor until LIMIT is reached.
+  // The API returns posts a page at a time, so follow the "after" cursor until LIMIT or the last page is reached.
   const items = [];
   let after = null;
-  for (let page = 0; page < 10 && items.length < LIMIT; page++) {
-    const params = { fields: FIELDS, limit: String(LIMIT - items.length) };
+  for (let page = 0; page < MAX_PAGES && items.length < LIMIT; page++) {
+    const params = { fields: FIELDS, limit: String(Math.min(PAGE_SIZE, LIMIT - items.length)) };
     if (after) params.after = after;
     const body = await getJson(apiUrl(`/${encodeURIComponent(igId)}/media`, params));
     if (!Array.isArray(body?.data)) throw new Error("unexpected response shape (no data array)");
@@ -166,25 +169,33 @@ async function fromInstagram() {
     if (!after || body.data.length === 0) break;
   }
   items.splice(LIMIT);
-  const posts = [];
-  for (const item of items) {
-    try {
-      if (!isInstagramPermalink(item.permalink)) throw new Error("missing permalink");
-      const src = imageSourceFor(item);
-      if (!src) throw new Error(`no image available for ${item.media_type}`);
-      const image = await downloadImage(src, item.id, tmpImgDir);
-      posts.push({
-        id: String(item.id),
-        type: item.media_type,
-        caption: cleanCaption(item.caption),
-        permalink: item.permalink,
-        timestamp: item.timestamp ?? null,
-        image,
-      });
-    } catch (err) {
-      warn(`Skipping post ${item?.id ?? "?"}: ${err.message}`);
+  // Download several images at a time; results keep the feed's order.
+  const results = new Array(items.length).fill(null);
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const i = next++;
+      const item = items[i];
+      try {
+        if (!isInstagramPermalink(item.permalink)) throw new Error("missing permalink");
+        const src = imageSourceFor(item);
+        if (!src) throw new Error(`no image available for ${item.media_type}`);
+        const image = await downloadImage(src, item.id, tmpImgDir);
+        results[i] = {
+          id: String(item.id),
+          type: item.media_type,
+          caption: cleanCaption(item.caption),
+          permalink: item.permalink,
+          timestamp: item.timestamp ?? null,
+          image,
+        };
+      } catch (err) {
+        warn(`Skipping post ${item?.id ?? "?"}: ${err.message}`);
+      }
     }
   }
+  await Promise.all(Array.from({ length: Math.min(DOWNLOADS_AT_ONCE, items.length) }, worker));
+  const posts = results.filter(Boolean);
   if (items.length > 0 && posts.length === 0) throw new Error("the API answered but no images could be downloaded");
   return posts;
 }
