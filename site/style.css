@@ -117,25 +117,9 @@ a:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px var(--edge);
-  padding: 35px var(--edge) 25px;
+  /* Same side padding as <main>, so the nav lines up with the content below it */
+  padding: 35px var(--content-pad) 25px;
   background: var(--bg);
-}
-
-.site-title {
-  color: var(--text);
-  font-size: 17px;
-  line-height: 1;
-  letter-spacing: 2px;
-  border: 0;
-}
-
-.site-title:hover {
-  color: var(--text);
-}
-
-.site-nav {
-  margin-left: var(--edge); /* original: 35px after the title, plus the 35px gap */
 }
 
 .site-nav ul {
@@ -151,6 +135,7 @@ a:hover {
 .site-nav a {
   padding-bottom: 2px;
   color: var(--text);
+  text-transform: uppercase;
   transition: border-color 0.25s ease-out;
 }
 
@@ -415,10 +400,6 @@ p {
 }
 
 @media (max-width: 380px) {
-  .site-nav {
-    margin-left: 0; /* nav wraps under the title here */
-  }
-
   .name-fields {
     grid-template-columns: 1fr;
   }

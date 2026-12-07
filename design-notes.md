@@ -30,7 +30,7 @@ Squarespace also loads Typekit and Work Sans, but nothing visible uses them. (Th
 | Element             | Size  | Weight | Line height | Other              |
 |---------------------|-------|--------|-------------|--------------------|
 | Base / body / `p`   | 13px  | 400    | 2em (26px)  | `p` margin `0 0 1.25em` |
-| Site title "James Irwin" | 17px | 400 | 1      | `letter-spacing: 2px` |
+| Site title "James Irwin" | 17px | 400 | 1      | `letter-spacing: 2px` (removed in the rebuild: the header shows only the nav, in uppercase, aligned with the content) |
 | Nav links           | 13px  | 400    | 1.9em       |                    |
 | Section labels on About (Bio, CV, Education…) | 13px | 700 | 2.7em | Same size as body, bold only |
 
