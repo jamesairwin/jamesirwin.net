@@ -1,0 +1,102 @@
+{
+  "generated": "placeholder",
+  "source": "placeholder data for local preview; replaced on every deploy",
+  "posts": [
+    {
+      "id": "placeholder-1",
+      "type": "IMAGE",
+      "caption": "Placeholder post one: a short caption.",
+      "permalink": "https://www.instagram.com/surfacecollider/",
+      "timestamp": "2026-11-29T12:00:00+0000",
+      "image": "ig/placeholder-01.svg"
+    },
+    {
+      "id": "placeholder-2",
+      "type": "VIDEO",
+      "caption": "Placeholder video post. This tile should show a small play icon in the corner.",
+      "permalink": "https://www.instagram.com/surfacecollider/",
+      "timestamp": "2026-11-28T12:00:00+0000",
+      "image": "ig/placeholder-02.svg"
+    },
+    {
+      "id": "placeholder-3",
+      "type": "CAROUSEL_ALBUM",
+      "caption": "Placeholder carousel album: only the first image is shown.",
+      "permalink": "https://www.instagram.com/surfacecollider/",
+      "timestamp": "2026-11-27T12:00:00+0000",
+      "image": "ig/placeholder-03.svg"
+    },
+    {
+      "id": "placeholder-4",
+      "type": "IMAGE",
+      "caption": "A much longer placeholder caption to check trimming. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. #placeholder #dummy",
+      "permalink": "https://www.instagram.com/surfacecollider/",
+      "timestamp": "2026-11-26T12:00:00+0000",
+      "image": "ig/placeholder-04.svg"
+    },
+    {
+      "id": "placeholder-5",
+      "type": "IMAGE",
+      "caption": "",
+      "permalink": "https://www.instagram.com/surfacecollider/",
+      "timestamp": "2026-11-25T12:00:00+0000",
+      "image": "ig/placeholder-05.svg"
+    },
+    {
+      "id": "placeholder-6",
+      "type": "VIDEO",
+      "caption": "Placeholder reel (reels arrive from the API as VIDEO).",
+      "permalink": "https://www.instagram.com/surfacecollider/",
+      "timestamp": "2026-11-24T12:00:00+0000",
+      "image": "ig/placeholder-06.svg"
+    },
+    {
+      "id": "placeholder-7",
+      "type": "IMAGE",
+      "caption": "Placeholder seven.",
+      "permalink": "https://www.instagram.com/surfacecollider/",
+      "timestamp": "2026-11-23T12:00:00+0000",
+      "image": "ig/placeholder-07.svg"
+    },
+    {
+      "id": "placeholder-8",
+      "type": "CAROUSEL_ALBUM",
+      "caption": "Placeholder carousel eight.",
+      "permalink": "https://www.instagram.com/surfacecollider/",
+      "timestamp": "2026-11-22T12:00:00+0000",
+      "image": "ig/placeholder-08.svg"
+    },
+    {
+      "id": "placeholder-9",
+      "type": "IMAGE",
+      "caption": "Placeholder nine.",
+      "permalink": "https://www.instagram.com/surfacecollider/",
+      "timestamp": "2026-11-21T12:00:00+0000",
+      "image": "ig/placeholder-09.svg"
+    },
+    {
+      "id": "placeholder-10",
+      "type": "VIDEO",
+      "caption": "Placeholder video ten.",
+      "permalink": "https://www.instagram.com/surfacecollider/",
+      "timestamp": "2026-11-20T12:00:00+0000",
+      "image": "ig/placeholder-10.svg"
+    },
+    {
+      "id": "placeholder-11",
+      "type": "IMAGE",
+      "caption": "Placeholder eleven.",
+      "permalink": "https://www.instagram.com/surfacecollider/",
+      "timestamp": "2026-11-19T12:00:00+0000",
+      "image": "ig/placeholder-11.svg"
+    },
+    {
+      "id": "placeholder-12",
+      "type": "IMAGE",
+      "caption": "Placeholder twelve.",
+      "permalink": "https://www.instagram.com/surfacecollider/",
+      "timestamp": "2026-11-18T12:00:00+0000",
+      "image": "ig/placeholder-12.svg"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+# Build output (made by the deploy workflow, or by running the fetch script locally)
+_site/
+
+# Never commit real Instagram images: they are fetched fresh at build time.
+# Only the placeholder SVGs used for local preview live in site/ig/.
+site/ig/*
+!site/ig/placeholder-*.svg
+
+.env
+node_modules/
+.DS_Store
+Thumbs.db
