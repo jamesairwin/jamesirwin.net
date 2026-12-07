@@ -30,6 +30,7 @@
   --content-pad: 30px;    /* main content side padding */
   --grid-gap: 20px;       /* between columns, and the mobile side margins */
   --grid-row-gap: 70px;   /* between rows: room for the drips */
+  --tile-min: 280px;      /* smallest grid square on desktop: sets how many columns fit */
   --footer-h: 64px;       /* space reserved for the fixed footer */
 }
 
@@ -155,6 +156,11 @@ main {
   padding: 85px var(--content-pad) 23px;
 }
 
+/* The home page grid uses the full width of the screen. */
+main:has(.grid) {
+  max-width: none;
+}
+
 p {
   margin: 0 0 1.25em;
 }
@@ -236,7 +242,8 @@ p {
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* As many columns as fit the screen; each square is at least --tile-min wide (3 fixed columns on mobile). */
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--tile-min), 100%), 1fr));
   gap: var(--grid-row-gap) var(--grid-gap); /* rows further apart than columns, so drips have room */
   margin: 0;
   padding: 0;
@@ -389,9 +396,10 @@ p {
     padding-top: 40px;
   }
 
-  /* The grid stays 3 columns, as on desktop; only the gap and play icon shrink.
+  /* The grid is always 3 columns on mobile; the gap and play icon shrink.
      Its outer margins match the gap between squares, so the grid sits wider than the page padding. */
   .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     margin-right: calc(var(--grid-gap) - var(--content-pad));
     margin-left: calc(var(--grid-gap) - var(--content-pad));
   }
