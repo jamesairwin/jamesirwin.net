@@ -264,36 +264,6 @@ p {
   filter: drop-shadow(0 0 3px rgb(0 0 0 / 0.6));
 }
 
-.tile-caption {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  padding: 0.6em 0.9em;
-  background: var(--bg);
-  color: var(--text);
-  font-size: 12px;
-  line-height: 1.5;
-  opacity: 0;
-  transform: translateY(8px);
-  transition: opacity 0.2s ease-out, transform 0.2s ease-out;
-}
-
-/* Clamp on an inner element so cut-off lines can't show through the padding */
-.tile-caption > span {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  line-clamp: 4;
-}
-
-.tile a:hover .tile-caption,
-.tile a:focus-visible .tile-caption {
-  opacity: 1;
-  transform: none;
-}
-
 .grid-message {
   max-width: 560px;
 }

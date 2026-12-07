@@ -65,8 +65,8 @@ Headings are not bigger than body text. The hierarchy comes from weight and spac
 - Squarespace "grid" gallery: **3 columns** with a **20px gutter**, in **square slots** of approx. 366px at 1200px max width.
 - Squarespace does *not* crop. Portrait images are fitted inside the square slot, which leaves green side gaps.
   The rebuild does the same (`object-fit: contain`). Video tiles get a large white play icon in the centre, as on Squarespace.
-- Title or excerpt metadata appears on hover, at the bottom of the tile.
-- Tiles open the post in a new window.
+- Squarespace shows title or excerpt metadata on hover. The rebuild leaves it out: no hover captions (captions stay in the alt text).
+- Tiles open the post in a new tab, as do the footer social icons. Links in the About text open in the same tab.
 - 20 posts are shown, and there is no "load more".
 - Captions in use look like: "Images from LoRA-BOT stream: 07.06.2026 at 19:41 - GPU NODE 220.130.209.122".
 

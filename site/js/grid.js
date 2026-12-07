@@ -62,6 +62,8 @@
 
     var a = document.createElement("a");
     a.href = post.permalink;
+    a.target = "_blank";
+    a.rel = "noopener";
 
     if (isVideo) {
       var label = document.createElement("span");
@@ -85,16 +87,10 @@
 
     if (isVideo) a.appendChild(playIcon());
 
-    // Visual caption on hover/focus; screen readers already get it from alt.
-    if (caption) {
-      var cap = document.createElement("span");
-      cap.className = "tile-caption";
-      cap.setAttribute("aria-hidden", "true");
-      var capText = document.createElement("span");
-      capText.textContent = caption;
-      cap.appendChild(capText);
-      a.appendChild(cap);
-    }
+    var newTab = document.createElement("span");
+    newTab.className = "visually-hidden";
+    newTab.textContent = " (opens in a new tab)";
+    a.appendChild(newTab);
 
     li.appendChild(a);
     return li;

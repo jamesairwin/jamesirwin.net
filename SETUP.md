@@ -111,7 +111,7 @@ refresh later.
    git init -b main
    git add .
    git commit -m "Static rebuild of jamesirwin.net"
-   git remote add origin https://github.com/YOUR-USERNAME/jamesirwin.net.git
+   git remote add origin https://github.com/jamesairwin/jamesirwin.net.git
    git push -u origin main
    ```
 
@@ -179,12 +179,12 @@ also keep working.
 Go through this checklist on `https://YOUR-USERNAME.github.io/jamesirwin.net/`, on a computer **and** on your phone:
 
 - [ ] Home shows the 20 latest **@surfacecollider** posts, as square tiles in a grid.
-- [ ] Hovering a tile shows its caption, and clicking it opens the post on Instagram.
+- [ ] Clicking a tile opens the post on Instagram in a new tab.
 - [ ] Video and Reel tiles show the small play icon.
 - [ ] About: the text is complete and correct, and the links work.
 - [ ] Contact: a test message arrives in your inbox and you land on the thank-you page.
 - [ ] Contact: submitting with an empty field is blocked with a message.
-- [ ] Footer icons go to Instagram, Vimeo and Facebook.
+- [ ] Footer icons go to Instagram, Vimeo and Facebook, each in a new tab.
 - [ ] Nav links work on every page, and the current page is highlighted in blue.
 - [ ] Open the latest **Build and deploy site** run and check that the token doesn't appear anywhere in the log.
       Masked values show as `***`.
