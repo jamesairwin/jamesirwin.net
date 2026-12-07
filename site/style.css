@@ -20,7 +20,7 @@
 }
 
 :root {
-  --bg: #00ff2b;          /* neon green: page, header, footer */
+  --bg: #fff;             /* page, header, footer (was neon green #00ff2b) */
   --text: #000;
   --link: #001eff;        /* electric blue: links, active nav, icons */
   --field-bg: #fafafa;
