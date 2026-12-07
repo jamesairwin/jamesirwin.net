@@ -11,7 +11,11 @@
 
   var grid = document.getElementById("grid");
   if (!grid) return;
-  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  // Each reason the effect stays off is noted in the browser console (F12 > Console), to help diagnose it.
+  function off(why) { console.info("drip.js: effect off: " + why); }
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    return off("the device asks for reduced motion (Windows: Settings > Accessibility > Visual effects > Animation effects)");
+  }
 
   var MAX_DRIPS = 20;
   var PAD = 8;         // px of room left/right of each image for shadows
@@ -23,7 +27,7 @@
   canvas.setAttribute("aria-hidden", "true");
   canvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none";
   var gl = canvas.getContext("webgl", { premultipliedAlpha: true, alpha: true, antialias: false });
-  if (!gl) return;
+  if (!gl) return off("WebGL is not available (check chrome://gpu and Chrome's 'Use graphics acceleration' setting)");
 
   var VERT = [
     "attribute vec2 a_pos;",
@@ -173,12 +177,12 @@
   }
   var vs = compile(gl.VERTEX_SHADER, VERT);
   var fs = compile(gl.FRAGMENT_SHADER, FRAG);
-  if (!vs || !fs) return;
+  if (!vs || !fs) return off("the shader did not compile on this GPU (see the warning above)");
   var prog = gl.createProgram();
   gl.attachShader(prog, vs);
   gl.attachShader(prog, fs);
   gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return off("the shader did not link: " + gl.getProgramInfoLog(prog));
   gl.useProgram(prog);
 
   var buf = gl.createBuffer();
@@ -285,6 +289,7 @@
       makeDrips(t);
       upload(t);
     } catch (e) {
+      console.info("drip.js: tile left plain: " + e.message);
       return; // e.g. an image the browser won't let WebGL read: leave this tile as a plain image
     }
     t.ready = true;
