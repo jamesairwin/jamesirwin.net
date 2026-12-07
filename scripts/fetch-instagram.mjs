@@ -20,7 +20,7 @@ import path from "node:path";
 
 const OUT_DIR = path.resolve(process.argv[2] ?? "_site");
 const IMG_DIR = "ig";
-const LIMIT = 20;
+const LIMIT = 50;
 // children{...} returns a carousel's items in the same request, so its first image needs no extra call.
 const FIELDS = "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,children{media_type,media_url,thumbnail_url}";
 const GRAPH_VERSION = "v27.0";
@@ -153,10 +153,19 @@ async function instagramAccount() {
 async function fromInstagram() {
   if (!TOKEN) throw new Error("IG_TOKEN is not set");
   const igId = await instagramAccount();
-  const body = await getJson(apiUrl(`/${encodeURIComponent(igId)}/media`, { fields: FIELDS, limit: String(LIMIT) }));
-  if (!Array.isArray(body?.data)) throw new Error("unexpected response shape (no data array)");
-
-  const items = body.data.slice(0, LIMIT);
+  // The API may return fewer posts per page than asked for, so follow the "after" cursor until LIMIT is reached.
+  const items = [];
+  let after = null;
+  for (let page = 0; page < 10 && items.length < LIMIT; page++) {
+    const params = { fields: FIELDS, limit: String(LIMIT - items.length) };
+    if (after) params.after = after;
+    const body = await getJson(apiUrl(`/${encodeURIComponent(igId)}/media`, params));
+    if (!Array.isArray(body?.data)) throw new Error("unexpected response shape (no data array)");
+    items.push(...body.data);
+    after = body.paging?.next ? body.paging?.cursors?.after : null;
+    if (!after || body.data.length === 0) break;
+  }
+  items.splice(LIMIT);
   const posts = [];
   for (const item of items) {
     try {

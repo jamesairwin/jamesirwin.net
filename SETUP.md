@@ -135,7 +135,7 @@ Leave **Custom domain** empty for now. You'll add it in step 5.
 `https://YOUR-USERNAME.github.io/jamesirwin.net/`.
 
 In the run's log, the **Fetch Instagram posts** step should show `Instagram account: @surfacecollider` and end with
-`posts.json: 20 post(s) from instagram-api.` A yellow warning there means it fell back to older posts or an empty
+`posts.json: 50 post(s) from instagram-api.` A yellow warning there means it fell back to older posts or an empty
 grid. The warning says why.
 
 From now on the site rebuilds automatically: on every push to `main`, and every 6 hours to pick up new posts.
@@ -178,7 +178,7 @@ also keep working.
 
 Go through this checklist on `https://YOUR-USERNAME.github.io/jamesirwin.net/`, on a computer **and** on your phone:
 
-- [ ] Home shows the 20 latest **@surfacecollider** posts, as square tiles in a grid.
+- [ ] Home shows the 50 latest **@surfacecollider** posts, as square tiles in a grid.
 - [ ] Clicking a tile opens the post on Instagram in a new tab.
 - [ ] Video and Reel tiles show the small play icon.
 - [ ] About: the text is complete and correct, and the links work.
