@@ -383,8 +383,10 @@ p {
     padding-top: 40px;
   }
 
-  .grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* The grid stays 3 columns, as on desktop; only the gap and play icon shrink. */
+  .tile-play {
+    width: 32px;
+    height: 32px;
   }
 }
 
