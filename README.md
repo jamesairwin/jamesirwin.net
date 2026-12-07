@@ -17,6 +17,7 @@ Then open <http://localhost:8000>. The home grid shows placeholder posts until t
 |---|---|
 | `site/` | The website: `index.html`, `about.html`, `contact.html`, `thanks.html`, `style.css`, `js/`, `assets/` |
 | `site/posts.json`, `site/ig/placeholder-*.svg` | Placeholder feed data for local preview. Replaced on every deploy. |
+| `site/drip-test.html`, `site/js/drip.js` | Experimental "melting grid" WebGL effect, on a test page only (not linked, `noindex`). |
 | `scripts/fetch-instagram.mjs` | Run by the deploy workflow. Fetches the 20 latest Instagram posts and saves their images into the build. Uses the Instagram API with Facebook Login: `IG_TOKEN` is a non-expiring Facebook Page token, and the feed shows the Instagram account linked to that Page (@surfacecollider). |
 | `.github/workflows/deploy.yml` | Builds and deploys on every push to `main`, every 6 hours, and on demand. |
 | `SETUP.md` | One-off setup steps: Instagram, GitHub, Formspree, domain. |
