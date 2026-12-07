@@ -68,7 +68,18 @@ Headings are not bigger than body text. The hierarchy comes from weight and spac
 - Squarespace does *not* crop. Portrait images are fitted inside the square slot, which leaves green side gaps.
   The rebuild does the same (`object-fit: contain`). Video tiles get a large white play icon in the centre, as on Squarespace.
 - Squarespace shows title or excerpt metadata on hover. The rebuild leaves it out: no hover captions (captions stay in the alt text).
-- Tiles open the post in a new tab, as do the footer social icons. Links in the About text open in the same tab.
+- Tiles open the post's own page on this site (`/p/<code>/`), in the same tab. (On Squarespace they opened the post
+  on Instagram in a new tab.) The footer social icons open in a new tab. Links in the About text open in the same tab.
+
+### Post pages (new; not on the Squarespace site)
+- Desktop: a 1000px-wide block placed left of centre (the space to its right is twice the space to its left).
+  The media column sits on the left, right-aligned against a fixed 340px text column, with a 50px gap. The text column
+  is in the same place on every post and stays put while a carousel's images scroll past.
+- Each image or video is sized to its own shape, never taller than the screen. Videos get a 2px #ccc border.
+- Carousels: every image and video, stacked.
+- Text column: date (bold, uppercase), full caption with #hashtags and @mentions linked to Instagram,
+  "View on Instagram", then ← Newer / All work / Older →.
+- Below 900px wide: media first, text below.
 - Every post on the account is shown, and there is no "load more".
 - Captions in use look like: "Images from LoRA-BOT stream: 07.06.2026 at 19:41 - GPU NODE 220.130.209.122".
 

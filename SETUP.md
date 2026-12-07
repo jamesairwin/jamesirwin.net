@@ -153,7 +153,7 @@ The free plan allows 50 submissions a month.
    with the full endpoint:
 
    ```html
-   <form class="contact-form" id="contact-form" action="https://formspree.io/f/abcdwxyz" method="POST" data-thanks="thanks.html">
+   <form class="contact-form" id="contact-form" action="https://formspree.io/f/xkjbgglo" method="POST" data-thanks="thanks.html">
    ```
 
 5. Commit and push. The site redeploys by itself.

@@ -60,10 +60,14 @@
     var li = document.createElement("li");
     li.className = "tile" + (isVideo ? " tile--video" : "");
 
+    // Each square opens the post's own page on this site; without one (older data), the post on Instagram.
+    var hasPage = typeof post.page === "string" && /^p\/[\w-]+\/$/.test(post.page);
     var a = document.createElement("a");
-    a.href = post.permalink;
-    a.target = "_blank";
-    a.rel = "noopener";
+    a.href = hasPage ? post.page : post.permalink;
+    if (!hasPage) {
+      a.target = "_blank";
+      a.rel = "noopener";
+    }
 
     if (isVideo) {
       var label = document.createElement("span");
@@ -87,10 +91,12 @@
 
     if (isVideo) a.appendChild(playIcon());
 
-    var newTab = document.createElement("span");
-    newTab.className = "visually-hidden";
-    newTab.textContent = " (opens in a new tab)";
-    a.appendChild(newTab);
+    if (!hasPage) {
+      var newTab = document.createElement("span");
+      newTab.className = "visually-hidden";
+      newTab.textContent = " (opens in a new tab)";
+      a.appendChild(newTab);
+    }
 
     li.appendChild(a);
     return li;

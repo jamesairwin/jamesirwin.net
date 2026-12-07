@@ -6,6 +6,10 @@ _site/
 site/ig/*
 !site/ig/placeholder-*.svg
 
+# Downloaded Instagram images and videos, kept between runs of the fetch script (and between deploys by
+# the workflow's cache). Never committed.
+.media-cache/
+
 .env
 node_modules/
 .DS_Store

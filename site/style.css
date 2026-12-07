@@ -280,6 +280,95 @@ p {
   max-width: 560px;
 }
 
+/* ---------- Post page (one Instagram post; design test in post-test.html) ---------- */
+
+/* Desktop: the caption and links sit in a fixed-width column on the right, in the same place on every
+   post, and stay in view while a carousel's images scroll past. The media lines up against that column
+   with the same gap every time; only the space to the left of the media changes with its width. */
+main.post {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 50px;
+  align-items: start;
+  max-width: 1000px; /* the media and text sit together as one block */
+  /* Placed left of centre: the space to its right is twice the space to its left. */
+  margin: 0 auto 0 max(0px, calc((100% - 1000px) / 3));
+}
+
+.post-media {
+  display: grid;
+  justify-items: end; /* right-aligned, against the text column */
+  gap: 20px;
+}
+
+/* Each image or video is sized to its own shape (so a video's play bar is as wide as the video),
+   as large as the column allows, and never taller than the screen. */
+.post-media img,
+.post-media video {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: calc(100vh - 140px);
+  background: transparent;
+}
+
+.post-media video {
+  border: 2px solid #ccc;
+}
+
+/* A video Instagram doesn't provide the file for: its cover image with a play button, linking to Instagram. */
+.post-video-link {
+  position: relative;
+  display: block;
+  border: 0;
+}
+
+.post-video-link:hover {
+  border: 0;
+}
+
+/* Stays exactly where it starts while the media scrolls past; the page script sets "top" to that spot. */
+.post-text {
+  position: sticky;
+  top: 0;
+}
+
+.post-date {
+  display: block;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin-bottom: 1em;
+}
+
+.post-caption {
+  overflow-wrap: anywhere; /* long links and hashtags wrap instead of overflowing */
+}
+
+.post-caption p {
+  white-space: pre-line; /* keep the caption's single line breaks */
+}
+
+.post-instagram {
+  display: inline-block;
+  margin-top: 0.25em;
+}
+
+.post-nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+  margin-top: 2.5em;
+  padding-top: 1em;
+  border-top: 1px solid var(--text);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.post-nav a[aria-disabled="true"] {
+  visibility: hidden;
+}
+
 /* ---------- Contact form ---------- */
 
 .contact-form {
@@ -378,6 +467,27 @@ p {
 }
 
 /* ---------- Small screens ---------- */
+
+/* Post page: media first, then the caption below it. */
+@media (max-width: 899px) {
+  main.post {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 30px;
+  }
+
+  .post-media {
+    justify-items: start;
+  }
+
+  .post-media img,
+  .post-media video {
+    max-height: none;
+  }
+
+  .post-text {
+    position: static;
+  }
+}
 
 @media (max-width: 639px) {
   :root {
