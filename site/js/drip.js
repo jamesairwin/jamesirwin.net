@@ -267,6 +267,17 @@
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
   }
 
+  // Extra space under the grid so the last row's drips and falling drops aren't hidden behind the
+  // footer: about half a tile, on top of the stylesheet's normal bottom padding.
+  var basePadding = null;
+  function roomForDrips() {
+    var main = document.getElementById("main");
+    var square = grid.querySelector(".tile a");
+    if (!main || !square) return;
+    if (basePadding === null) basePadding = parseFloat(getComputedStyle(main).paddingBottom) || 0;
+    main.style.paddingBottom = Math.round(basePadding + square.clientWidth * 0.5) + "px";
+  }
+
   function prepare(t) {
     if (dead || !t.img.naturalWidth || !t.img.clientWidth) return;
     try {
@@ -296,6 +307,7 @@
     if (main) { main.style.position = "relative"; main.style.zIndex = "1"; }
     document.body.insertBefore(canvas, document.body.firstChild);
     resize();
+    roomForDrips();
     for (var i = 0; i < imgs.length; i++) addTile(imgs[i]);
     return true;
   }
@@ -317,6 +329,7 @@
     resize();
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(function () {
+      roomForDrips();
       tiles.forEach(function (t) { if (t.ready) { layout(t); makeDrips(t); upload(t); } });
     }, 150);
   });
