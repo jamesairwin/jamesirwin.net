@@ -28,7 +28,8 @@
   --font: "Work Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --edge: 35px;           /* header/footer side padding */
   --content-pad: 30px;    /* main content side padding */
-  --grid-gap: 20px;
+  --grid-gap: 20px;       /* between columns, and the mobile side margins */
+  --grid-row-gap: 70px;   /* between rows: room for the drips */
   --footer-h: 64px;       /* space reserved for the fixed footer */
 }
 
@@ -236,7 +237,7 @@ p {
 .grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--grid-gap);
+  gap: var(--grid-row-gap) var(--grid-gap); /* rows further apart than columns, so drips have room */
   margin: 0;
   padding: 0;
   list-style: none;
@@ -376,6 +377,7 @@ p {
     --edge: 20px;
     --content-pad: 20px;
     --grid-gap: 10px;
+    --grid-row-gap: 32px;
   }
 
   .site-header {
