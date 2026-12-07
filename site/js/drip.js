@@ -1,7 +1,7 @@
 // Experimental "melting grid" effect (drip-test.html only).
 //
 // One fixed, transparent WebGL canvas sits behind the page content. For each grid tile it redraws the
-// post image with its bottom edge melting: thick, lit drips that run out into the green and the gaps
+// post image with its bottom edge melting: thick, lit drips that run out into the page and the gaps
 // below. Each drip grows downwards, its drop breaks off and falls, and a new one starts; nothing moves up.
 // The real <img> stays in the page (invisible) so links, focus, screen readers and search engines are
 // unaffected. If WebGL is missing, the context is lost, or the
