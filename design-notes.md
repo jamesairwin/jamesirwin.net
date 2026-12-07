@@ -22,11 +22,10 @@ are fixed and use the same green, so the content scrolls between two invisible b
 
 ## Typography
 
-Squarespace used **Arial, Helvetica, sans-serif**. The rebuild uses Helvetica instead, through a self-hosted
-web font so that every device shows the same thing: **Heros Web**, a free Helvetica clone (TeX Gyre Heros, regular
-and bold, subset to Latin, about 16 KB per weight) in `site/assets/fonts/`. The fallbacks are
-"Helvetica Neue", Helvetica, Arial, sans-serif.
-Squarespace also loads Typekit and Work Sans, but nothing visible uses them, so both can be dropped.
+Squarespace used **Arial, Helvetica, sans-serif**. The rebuild uses **Work Sans** instead, self-hosted (regular and
+bold, subset to Latin, about 15 KB per weight, SIL Open Font License) in `site/assets/fonts/`, so no request goes to
+Google. The fallbacks are "Helvetica Neue", Helvetica, Arial, sans-serif.
+Squarespace also loads Typekit and Work Sans, but nothing visible uses them. (The rebuild drops Typekit and now uses Work Sans deliberately, see above.)
 
 | Element             | Size  | Weight | Line height | Other              |
 |---------------------|-------|--------|-------------|--------------------|

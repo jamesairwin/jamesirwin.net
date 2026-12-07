@@ -1,19 +1,19 @@
 /* jamesirwin.net — one stylesheet for every page.
    Values follow design-notes.md (the original Squarespace theme). */
 
-/* Heros Web: TeX Gyre Heros (a free Helvetica clone), subset to Latin and renamed.
-   Licence: assets/fonts/GUST-FONT-LICENSE.txt */
+/* Work Sans, self-hosted: regular and bold, subset to Latin.
+   Licence: SIL Open Font License 1.1, see assets/fonts/OFL-work-sans.txt */
 @font-face {
-  font-family: "Heros Web";
-  src: url("assets/fonts/heros-web-regular.woff2") format("woff2");
+  font-family: "Work Sans";
+  src: url("assets/fonts/work-sans-regular.woff2") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Heros Web";
-  src: url("assets/fonts/heros-web-bold.woff2") format("woff2");
+  font-family: "Work Sans";
+  src: url("assets/fonts/work-sans-bold.woff2") format("woff2");
   font-weight: 700;
   font-style: normal;
   font-display: swap;
@@ -25,7 +25,7 @@
   --link: #001eff;        /* electric blue: links, active nav, icons */
   --field-bg: #fafafa;
   --field-border: #ccc;
-  --font: "Heros Web", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font: "Work Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --edge: 35px;           /* header/footer side padding */
   --content-pad: 30px;    /* main content side padding */
   --grid-gap: 20px;
