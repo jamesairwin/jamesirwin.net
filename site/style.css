@@ -313,6 +313,10 @@ main.post {
   background: transparent;
 }
 
+.post-media img {
+  border: 1px solid #000;
+}
+
 .post-media video {
   border: 2px solid #ccc;
 }
