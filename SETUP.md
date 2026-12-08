@@ -180,7 +180,6 @@ Go through this checklist on `https://YOUR-USERNAME.github.io/jamesirwin.net/`, 
 
 - [ ] Home shows all the **@surfacecollider** posts, as square tiles in a grid.
 - [ ] Clicking a tile opens the post on Instagram in a new tab.
-- [ ] Video and Reel tiles show the small play icon.
 - [ ] About: the text is complete and correct, and the links work.
 - [ ] Contact: a test message arrives in your inbox and you land on the thank-you page.
 - [ ] Contact: submitting with an empty field is blocked with a message.

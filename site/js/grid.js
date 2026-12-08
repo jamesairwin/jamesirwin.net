@@ -9,7 +9,6 @@
 
   var ALT_MAX = 150;
   var EAGER_COUNT = 3; // first row loads immediately; the rest lazy-load
-  var SVG_NS = "http://www.w3.org/2000/svg";
 
   function showMessage() {
     if (message) message.hidden = false;
@@ -38,18 +37,6 @@
     return p &&
       typeof p.image === "string" && /^ig\/[\w-]+\.(jpg|jpeg|png|webp|svg)$/.test(p.image) &&
       typeof p.permalink === "string" && /^https:\/\/(www\.)?instagram\.com\//.test(p.permalink);
-  }
-
-  function playIcon() {
-    var svg = document.createElementNS(SVG_NS, "svg");
-    svg.setAttribute("class", "tile-play");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("focusable", "false");
-    var path = document.createElementNS(SVG_NS, "path");
-    path.setAttribute("d", "M8 5.5v13l11-6.5z");
-    svg.appendChild(path);
-    return svg;
   }
 
   function tile(post, index) {
@@ -88,8 +75,6 @@
       img.loading = "lazy";
     }
     a.appendChild(img);
-
-    if (isVideo) a.appendChild(playIcon());
 
     if (!hasPage) {
       var newTab = document.createElement("span");

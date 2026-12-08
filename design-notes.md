@@ -66,7 +66,7 @@ Headings are not bigger than body text. The hierarchy comes from weight and spac
 ### Home: Instagram grid
 - Squarespace "grid" gallery: **3 columns** with a **20px gutter**, in **square slots** of approx. 366px at 1200px max width.
 - Squarespace does *not* crop. Portrait images are fitted inside the square slot, which leaves green side gaps.
-  The rebuild does the same (`object-fit: contain`). Video tiles get a large white play icon in the centre, as on Squarespace.
+  The rebuild does the same (`object-fit: contain`). Unlike Squarespace, video tiles have no play icon, because every tile opens the post's own page.
 - Squarespace shows title or excerpt metadata on hover. The rebuild leaves it out: no hover captions (captions stay in the alt text).
 - Tiles open the post's own page on this site (`/p/<code>/`), in the same tab. (On Squarespace they opened the post
   on Instagram in a new tab.) The footer social icons open in a new tab. Links in the About text open in the same tab.
