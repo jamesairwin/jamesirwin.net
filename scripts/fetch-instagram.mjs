@@ -5,13 +5,14 @@
 //
 // Writes  <out>/posts.json,  <out>/ig/  (one square-grid image per post) and  <out>/media/  (every image and
 // video of every post, for the post pages that scripts/build-pages.mjs makes). Needs Node 18+ (global fetch),
-// no dependencies. ffmpeg is used, when installed, to shrink large videos.
+// no dependencies. Videos are published exactly as Instagram serves them: they're already compressed about as
+// far as they'll go, and re-encoding them only made them bigger or visibly worse (tested December 2026).
 //
 // Uses the Instagram API with Facebook Login. IG_TOKEN is a Facebook *Page* access token for the Page that
 // @surfacecollider is linked to (see SETUP.md). The Instagram account is looked up from that Page, so the
 // feed shows whichever Instagram account is linked to the Page.
 //
-// Media cache: downloaded (and shrunk) files are kept in MEDIA_CACHE (default .media-cache/), which the deploy
+// Media cache: downloaded files are kept in MEDIA_CACHE (default .media-cache/), which the deploy
 // workflow saves between runs. Instagram never changes a post's media, so each file is downloaded once; after
 // that a deploy only downloads new posts.
 //
@@ -22,7 +23,6 @@
 // The token is never printed: every log line passes through redact().
 
 import { mkdir, rm, rename, writeFile, readdir, copyFile, stat, unlink } from "node:fs/promises";
-import { execFile } from "node:child_process";
 import path from "node:path";
 
 const OUT_DIR = path.resolve(process.argv[2] ?? "_site");
@@ -40,9 +40,7 @@ const GRAPH_VERSION = "v27.0";
 const TIMEOUT_MS = 20_000;
 const VIDEO_TIMEOUT_MS = 180_000;
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
-const MAX_VIDEO_DOWNLOAD = 400 * 1024 * 1024;
-const SHRINK_VIDEOS_OVER = 10 * 1024 * 1024; // re-encode videos bigger than this
-const MAX_VIDEO_BYTES = 95 * 1024 * 1024;    // GitHub Pages refuses files over 100 MB: link to Instagram instead
+const MAX_VIDEO_BYTES = 95 * 1024 * 1024; // GitHub Pages refuses files over 100 MB: link to Instagram instead
 const CAPTION_MAX = 5000;
 
 const TOKEN = (process.env.IG_TOKEN ?? "").trim();
@@ -124,7 +122,6 @@ function shortcode(post) {
 // before the extension to the file name.
 const cache = new Map();
 const used = new Set();
-let ffmpegOk = false;
 
 async function loadCache() {
   await mkdir(CACHE_DIR, { recursive: true });
@@ -134,37 +131,7 @@ async function loadCache() {
   }
 }
 
-function run(cmd, args, timeout) {
-  return new Promise((resolve, reject) => {
-    execFile(cmd, args, { timeout, maxBuffer: 1024 * 1024 }, (err) => (err ? reject(err) : resolve()));
-  });
-}
-
-// Re-encodes a large video to H.264 at up to 1080px wide. Keeps the original if the new one isn't smaller.
-async function shrinkVideo(file) {
-  const tmp = file + ".small.mp4";
-  try {
-    await run("ffmpeg", [
-      "-y", "-loglevel", "error", "-i", file,
-      "-map", "0:v:0", "-map", "0:a:0?",
-      "-c:v", "libx264", "-preset", "medium", "-crf", "24", "-pix_fmt", "yuv420p",
-      "-vf", "scale='min(1080,iw)':-2",
-      "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
-      tmp,
-    ], 15 * 60_000);
-    const [before, after] = [(await stat(file)).size, (await stat(tmp)).size];
-    if (after > 0 && after < before) {
-      await rename(tmp, file);
-      return { before, after };
-    }
-  } catch (err) {
-    warn(`Could not shrink a video: ${err.message.split("\n")[0]}`);
-  }
-  await rm(tmp, { force: true });
-  return null;
-}
-
-const stats = { downloaded: 0, cached: 0, shrunk: 0, saved: 0, linked: 0 };
+const stats = { downloaded: 0, cached: 0, linked: 0 };
 
 // Returns the cache file name for `key`, downloading `src` into the cache first if needed.
 async function cacheFile(key, src, kind) {
@@ -178,14 +145,10 @@ async function cacheFile(key, src, kind) {
   if (!ext) throw new Error(`not a supported ${kind} (${type || "no content-type"})`);
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length === 0) throw new Error(`empty ${kind}`);
-  if (buf.length > (kind === "video" ? MAX_VIDEO_DOWNLOAD : MAX_IMAGE_BYTES)) throw new Error(`${kind} too large (${mb(buf.length)})`);
+  if (buf.length > (kind === "video" ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES)) throw new Error(`${kind} too large (${mb(buf.length)})`);
   const name = `${key}.${ext}`;
   const part = path.join(CACHE_DIR, name + ".part");
   await writeFile(part, buf);
-  if (kind === "video" && ffmpegOk && buf.length > SHRINK_VIDEOS_OVER) {
-    const r = await shrinkVideo(part);
-    if (r) { stats.shrunk++; stats.saved += r.before - r.after; log(`Shrank a video: ${mb(r.before)} → ${mb(r.after)}`); }
-  }
   await rename(part, path.join(CACHE_DIR, name));
   cache.set(key, name);
   stats.downloaded++;
@@ -222,8 +185,6 @@ async function videoItem(part, permalink, cover) {
   const poster = cover ?? (part.thumbnail_url ? await publish(await cacheFile(`${part.id}-poster`, part.thumbnail_url, "image"), MEDIA_DIR) : null);
   try {
     const name = await cacheFile(part.id, part.media_url, "video");
-    const size = (await stat(path.join(CACHE_DIR, name))).size;
-    if (size > MAX_VIDEO_BYTES) throw new Error(`still ${mb(size)} after shrinking`);
     return { type: "video", src: await publish(name, MEDIA_DIR), poster };
   } catch (err) {
     // No file from Instagram (often reels with licensed music), or too big: show the cover, linked to Instagram.
@@ -395,8 +356,6 @@ async function folderSize(dir) {
 async function main() {
   await mkdir(OUT_DIR, { recursive: true });
   await loadCache();
-  ffmpegOk = await run("ffmpeg", ["-version"], 10_000).then(() => true, () => false);
-  if (!ffmpegOk) warn("ffmpeg is not installed: large videos will be published at full size.");
 
   // Safe default first: whatever happens next, the site deploys with a valid (empty) grid
   // and no leftover placeholder images.
@@ -426,8 +385,8 @@ async function main() {
   if (source === "instagram-api") await pruneCache();
   await writePosts(posts, source);
   const size = (await folderSize(path.join(OUT_DIR, IMG_DIR))) + (await folderSize(path.join(OUT_DIR, MEDIA_DIR)));
-  log(`Media: ${stats.downloaded} downloaded, ${stats.cached} from the cache, ${stats.shrunk} video(s) shrunk ` +
-    `(saving ${mb(stats.saved)}), ${stats.linked} video(s) linked to Instagram. Images and videos total ${mb(size)}.`);
+  log(`Media: ${stats.downloaded} downloaded, ${stats.cached} from the cache, ` +
+    `${stats.linked} video(s) linked to Instagram. Images and videos total ${mb(size)} (GitHub Pages allows about 1 GB).`);
   log(`posts.json: ${posts.length} post(s) from ${source}.`);
 }
 

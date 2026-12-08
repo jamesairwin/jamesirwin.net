@@ -21,9 +21,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    # The first run downloads and shrinks every video (can take a while); after that the media cache
-    # makes each run quick.
-    timeout-minutes: 60
+    # Allows for downloading every image and video from scratch (when the media cache is empty).
+    timeout-minutes: 30
     steps:
       - name: Check out
         uses: actions/checkout@v5
@@ -46,11 +45,7 @@ jobs:
           rm -rf _site/ig
           echo '{"generated":null,"source":"none","posts":[]}' > _site/posts.json
 
-      - name: Install ffmpeg (to shrink large videos)
-        continue-on-error: true
-        run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg)
-
-      # Images and videos already downloaded (and shrunk) by earlier runs, so only new posts are downloaded.
+      # Images and videos already downloaded by earlier runs, so only new posts are downloaded.
       - name: Restore media cache
         uses: actions/cache/restore@v4
         with:
@@ -68,7 +63,8 @@ jobs:
         run: node scripts/fetch-instagram.mjs _site
 
       - name: Save media cache
-        # Only saved when its contents changed (new or deleted posts); an unchanged cache has the same key.
+        # Only saved when its contents changed (new or deleted posts). When nothing changed, the key already
+        # exists and this step shows a harmless "Cache save failed ... unable to reserve cache" warning.
         if: hashFiles('.media-cache/**') != ''
         continue-on-error: true
         uses: actions/cache/save@v4
