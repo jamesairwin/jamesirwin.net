@@ -530,6 +530,33 @@ main.post {
   }
 }
 
+/* Phones turned sideways: cover the page and ask for portrait.
+   Touch screens no taller than 500px in landscape, so tablets and laptops are left alone. */
+@media (orientation: landscape) and (max-height: 500px) and (hover: none) and (pointer: coarse) {
+  html,
+  body {
+    overflow: hidden;
+  }
+
+  body::after {
+    content: "This site is designed to be viewed in portrait on mobile.\A\A Please turn your phone upright.";
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 30px 15%;
+    background: var(--bg);
+    color: var(--text);
+    font: 700 16px/1.6 var(--font);
+    letter-spacing: 0.05em;
+    text-align: center;
+    text-transform: uppercase;
+    white-space: pre-line;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
