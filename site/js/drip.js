@@ -22,7 +22,8 @@
   var MAX_DPR = 2;
   var SLOWNESS = 1.5;  // 1 = original speed; higher = slower drips (each one takes 9-21 s times this)
   var THICKNESS = 1.6; // how gloopy the liquid is: 1 = thin runny drips, 2 = very thick and gloopy
-  var SHADOW = 0.1;   // darkness of the shadow behind the drips: 0 = none, 0.2 = original, 0.4 = strong
+  var DRIFT = 5;       // how far a drip's path meanders from a straight line (px): 0 = straight down
+  var SHADOW = 0.1;  // darkness of the shadow behind the drips: 0 = none, 0.2 = original, 0.4 = strong
 
   // ---------- WebGL setup ----------
 
@@ -93,7 +94,7 @@
     //   0.74-0.90  the trail thins away to nothing
     //   0.80-1.00  the drop at the tip breaks off, falls (accelerating) and shrinks away
     // Each new cycle starts a fresh drip at a slightly different spot along the edge, with its own
-    // length, thickness, lean, wiggle and lumpiness, so no two drips run the same way.
+    // length, thickness and lumpiness, and a path steered by its colour, so no two drips run the same way.
     // The path is fixed for the whole cycle, so a drip only ever extends down it.
     // Returns the drip's signed distance; L gets its current length.
     "float drip(vec2 p, vec4 dr, float H, out float L) {",
@@ -105,17 +106,21 @@
     "  float len = dr.z * (0.55 + 0.7 * hash(seed + 1.1));",   // so does length
     "  float cx = dr.x + (hash(seed) - 0.5) * u_spread;",
     "  float rMax = rad * 1.9;",
-    "  cx = clamp(cx, rMax, u_size.x - rMax);",
-    // The path: a slight lean, plus a gentle wander that grows with depth (a few px at most).
-      "  float lean = (hash(seed + 3.7) - 0.5) * 0.22;",
+    "  float drift = " + DRIFT.toFixed(1) + " * min(1.0, rad / 3.0);", // how far the path can meander (px)
+    "  cx = clamp(cx, rMax + drift, u_size.x - rMax - drift);",
+    // The path is steered by the colour the drip carries (the image's bottom edge where it starts):
+    // its brightness picks the stretch of a smooth noise field it follows, and its warmth (red against
+    // blue) tilts it, so drips of similar colour meander alike. No fast wiggle: a slow, natural drift.
+    "  vec3 tone = texture2D(u_tex, vec2(cx, H - 0.5) / u_size).rgb;",
+    "  float lum = dot(tone, vec3(0.299, 0.587, 0.114));",
+    "  float warm = tone.r - tone.b;",
+    "  float lean = (hash(seed + 3.7) - 0.5) * 0.08 + warm * 0.12;",
     "  float reach = len * 1.6 + 40.0;",                        // keep the leaning tip and falling drop over the image
-    "  lean = clamp(lean, -(cx - rMax) / reach, (u_size.x - rMax - cx) / reach);",
-    "  float amp = (0.8 + 3.2 * hash(seed + 4.9)) * min(1.0, rad / 3.0);",
-    "  float f1 = 0.04 + 0.05 * hash(seed + 5.3), ph1 = 6.28 * hash(seed + 6.1);",
-    "  float f2 = 0.11 + 0.08 * hash(seed + 7.9), ph2 = 6.28 * hash(seed + 8.3);",
+    "  lean = clamp(lean, -(cx - rMax - drift) / reach, (u_size.x - rMax - drift - cx) / reach);",
     "  float y = max(p.y - H, 0.0);",
-    "  float wob = sin(y * f1 + ph1) - sin(ph1) + 0.4 * (sin(y * f2 + ph2) - sin(ph2));",
-    "  float off = lean * y + amp * wob * smoothstep(0.0, 25.0, y);",
+    "  float key = lum * 9.0 + hash(seed + 4.9) * 0.6;",
+    "  float wander = vnoise(vec2(y * 0.011, key)) - vnoise(vec2(0.0, key));", // 0 at the edge, grows smoothly
+    "  float off = lean * y + drift * 2.0 * wander * smoothstep(0.0, 40.0, y);",
     "  vec2 q = vec2(p.x - off, p.y);",
     "  float u = clamp((s - 0.14) / 0.66, 0.0, 1.0);",
     "  u = clamp(u + 0.03 * sin(u * 19.0 + 6.28 * hash(seed + 11.3)), 0.0, 1.0);", // still never moves up
@@ -131,7 +136,7 @@
     "    d = sdUnevenCapsule(q - vec2(cx, H - r1), r1, r2, h);",
     // Lumpy width: the liquid bulges and pinches a little along its length.
     "    float lump = sin(y * (0.09 + 0.07 * hash(seed + 9.7)) + 6.28 * hash(seed + 10.3));",
-    "    d -= lump * r2 * 0.28 * smoothstep(4.0, 14.0, y);",
+    "    d -= lump * r2 * 0.18 * smoothstep(4.0, 14.0, y);",
     "  }",
     "  float fall = pow(smoothstep(0.8, 1.0, s), 2.0) * (40.0 + len * 0.6);",
     "  float rb = rad * (0.7 + 0.45 * swell) * appear * (1.0 - smoothstep(0.86, 1.0, s));",
