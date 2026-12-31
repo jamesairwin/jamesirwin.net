@@ -21,7 +21,7 @@
   var PAD = 16;        // px of room left/right of each image for shadows
   var MAX_DPR = 2;
   var SLOWNESS = 1.5;  // 1 = original speed; higher = slower drips (each one takes 9-21 s times this)
-  var SHADOW = 0.2;    // darkness of the shadow behind the drips: 0 = none, 0.2 = original, 0.4 = strong
+  var SHADOW = 0.1;    // darkness of the shadow behind the drips: 0 = none, 0.2 = original, 0.4 = strong
 
   // ---------- WebGL setup ----------
 
