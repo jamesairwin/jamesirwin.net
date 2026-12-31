@@ -22,7 +22,8 @@
   var MAX_DPR = 2;
   var SLOWNESS = 1.5;  // 1 = original speed; higher = slower drips (each one takes 9-21 s times this)
   var THICKNESS = 1.6; // how gloopy the liquid is: 1 = thin runny drips, 2 = very thick and gloopy
-  var DRIFT = 5;       // how far a drip's path meanders from a straight line (px): 0 = straight down
+  var FALL = 1;        // how fast a drop falls once it breaks away: 1 = normal, 2 = twice as fast, 0.5 = slower
+  var DRIFT = 5;      // how far a drip's path meanders from a straight line (px): 0 = straight down
   var SHADOW = 0.1;  // darkness of the shadow behind the drips: 0 = none, 0.2 = original, 0.4 = strong
 
   // ---------- WebGL setup ----------
@@ -125,30 +126,31 @@
     "  return lean * y + drift * 2.0 * wander * smoothstep(0.0, 40.0, y);",
     "}",
 
-    // A teardrop that broke away `age` cycles ago. It falls naturally, gathering speed as it goes, with
-    // only a slight unevenness. Its colour (through noise) sets how long it lasts, how far it falls and
-    // that unevenness. It never moves up.
-    "float droplet(vec2 p, float H, float age, float rad, float len, float cx, float lean, float drift, float key) {",
-    "  float life = 0.45 + 0.45 * vnoise(vec2(key * 1.7, 2.3));",   // 0.45-0.9 cycles
-    "  float a = age / life;",
-    "  if (a >= 1.0) return 1e5;",
-    "  float w = a * (0.3 + 0.7 * a);",                          // gathers speed as it falls
-    "  w += 0.15 * (vnoise(vec2(a * 4.0, key + 7.0)) - vnoise(vec2(0.0, key + 7.0))) / 4.0;", // slight unevenness
+    // A teardrop that broke away `t` seconds ago. It falls in real time, not at the slow pace of the drip
+    // cycle: from a gentle start it gathers speed like falling liquid, with only a slight unevenness.
+    // Its colour (through noise) sets how strongly it is pulled down, how far it falls and that
+    // unevenness. It never moves up.
+    "float droplet(vec2 p, float H, float t, float rad, float len, float cx, float lean, float drift, float key) {",
+    "  float g = " + FALL.toFixed(2) + " * (90.0 + 120.0 * vnoise(vec2(key * 1.7, 2.3)));", // px/s²
+    "  float fallen = 25.0 * t + 0.5 * g * t * t;",
+    "  fallen += 4.0 * (vnoise(vec2(t * 1.5, key + 7.0)) - vnoise(vec2(0.0, key + 7.0)));", // slight unevenness
     "  float travel = (110.0 + len * 1.4) * (0.8 + 0.5 * hash(key * 3.1));",
+    "  float a = fallen / travel;",
+    "  if (a >= 1.0) return 1e5;",
     "  float y0 = H + len - rad * 0.4;",                          // where it broke away
-    "  float yd = y0 + travel * w;",
-    "  float rb = rad * 1.15 * (1.0 - smoothstep(0.7, 1.0, a));", // keeps its size, then shrinks away at the end
+    "  float yd = y0 + fallen;",
+    "  float rb = rad * 1.15 * (1.0 - smoothstep(0.75, 1.0, a));", // keeps its size, then shrinks away at the end
     "  if (rb < 0.3) return 1e5;",
     "  vec2 q = vec2(p.x - pathOff(max(p.y - H, 0.0), lean, drift, key), p.y);",
     "  vec2 b = q - vec2(cx, yd);",
     // A teardrop, pointed on top: stretched as it breaks away, and more as it falls faster.
-    "  b.y /= 1.0 + 0.85 * exp(-age * 25.0) + 0.35 * a;",
+    "  b.y /= 1.0 + 0.85 * exp(-t * 3.0) + 0.35 * a;",
     "  b.x *= 1.0 + 0.7 * clamp(-b.y / max(rb, 0.01), 0.0, 1.0);",
     "  float d = length(b) - rb;",
     // The thin string it pulls out as it breaks away, which snaps and is gone within moments.
     "  float ty = clamp(q.y, y0, yd);",
-    "  float rt = rad * 0.18 * (1.0 - smoothstep(0.0, 0.05, age)) * sqrt(clamp((ty - y0) / (yd - y0 + 1.0), 0.0, 1.0));",
-    "  if (age >= 0.05) return d;",                                // gone: don't leave a hairline behind
+    "  float rt = rad * 0.18 * (1.0 - smoothstep(0.0, 0.35, t)) * sqrt(clamp((ty - y0) / (yd - y0 + 1.0), 0.0, 1.0));",
+    "  if (t >= 0.35) return d;",                                  // gone: don't leave a hairline behind
     "  float dt = length(vec2(q.x - cx, q.y - ty)) - rt + 0.5;",
     "  return smin(d, dt, max(rb, 0.3) * 0.6);",
     "}",
@@ -194,13 +196,13 @@
     "      d = smin(d, length(b) - rb, max(r2, 0.3) * 1.3);",
     "    }",
     "  } else {",
-    "    d = smin(d, droplet(p, H, s - 0.85, rad, len, cx, lean, drift, key), max(r2, 0.3) * 1.3);",
+    "    d = smin(d, droplet(p, H, (s - 0.85) * period, rad, len, cx, lean, drift, key), max(r2, 0.3) * 1.3);",
     "  }",
     // The previous drip's drop may still be sliding down the page.
-    "  if (s < 0.95) {",
+    "  if ((s + 0.15) * period < " + (6 / Math.sqrt(FALL)).toFixed(2) + ") {",   // drops are gone within ~5 s
     "    float prad, plen, pcx, pdrift, plean, pkey, pseed;",
     "    cycle(dr, floor(c) - 1.0, H, prad, plen, pcx, pdrift, plean, pkey, pseed);",
-    "    d = min(d, droplet(p, H, s + 0.15, prad, plen, pcx, plean, pdrift, pkey));",
+    "    d = min(d, droplet(p, H, (s + 0.15) * period, prad, plen, pcx, plean, pdrift, pkey));",
     "  }",
     "  return d;",
     "}",
