@@ -114,7 +114,7 @@
     "  vec3 tone = texture2D(u_tex, vec2(cx, H - 0.5) / u_size).rgb;",
     "  float lum = dot(tone, vec3(0.299, 0.587, 0.114));",
     "  lean = (hash(seed + 3.7) - 0.5) * 0.08 + (tone.r - tone.b) * 0.12;",
-    "  float reach = len * 1.9 + 60.0;",                 // keep the leaning drip and sliding drop over the image
+    "  float reach = len * 3.5 + 150.0;",               // keep the leaning drip and sliding drop over the image
     "  lean = clamp(lean, -(cx - rMax - drift) / reach, (u_size.x - rMax - drift - cx) / reach);",
     "  key = lum * 9.0 + hash(seed + 4.9) * 0.6;",
     "}",
@@ -125,26 +125,31 @@
     "  return lean * y + drift * 2.0 * wander * smoothstep(0.0, 40.0, y);",
     "}",
 
-    // A drop that broke away `age` cycles ago. Its colour (through noise) sets how long it lasts and how
-    // it slides: hesitating, then hurrying, then hesitating again, never moving up.
+    // A teardrop that broke away `age` cycles ago. It falls naturally, gathering speed as it goes, with
+    // only a slight unevenness. Its colour (through noise) sets how long it lasts, how far it falls and
+    // that unevenness. It never moves up.
     "float droplet(vec2 p, float H, float age, float rad, float len, float cx, float lean, float drift, float key) {",
-    "  float life = 0.55 + 0.55 * vnoise(vec2(key * 1.7, 2.3));",   // 0.55-1.1 cycles
+    "  float life = 0.45 + 0.45 * vnoise(vec2(key * 1.7, 2.3));",   // 0.45-0.9 cycles
     "  float a = age / life;",
     "  if (a >= 1.0) return 1e5;",
-    "  float w = a + 0.5 * (vnoise(vec2(a * 6.0, key + 7.0)) - vnoise(vec2(0.0, key + 7.0))) / 6.0;",
-    "  float travel = (40.0 + len * 0.6) * (0.8 + 0.6 * hash(key * 3.1));",
+    "  float w = a * (0.3 + 0.7 * a);",                          // gathers speed as it falls
+    "  w += 0.15 * (vnoise(vec2(a * 4.0, key + 7.0)) - vnoise(vec2(0.0, key + 7.0))) / 4.0;", // slight unevenness
+    "  float travel = (110.0 + len * 1.4) * (0.8 + 0.5 * hash(key * 3.1));",
     "  float y0 = H + len - rad * 0.4;",                          // where it broke away
     "  float yd = y0 + travel * w;",
-    "  float rb = rad * 1.15 * pow(1.0 - a, 0.35);",              // keeps most of its size until late on
+    "  float rb = rad * 1.15 * (1.0 - smoothstep(0.7, 1.0, a));", // keeps its size, then shrinks away at the end
+    "  if (rb < 0.3) return 1e5;",
     "  vec2 q = vec2(p.x - pathOff(max(p.y - H, 0.0), lean, drift, key), p.y);",
     "  vec2 b = q - vec2(cx, yd);",
-    "  b.y /= 1.0 + 0.85 * exp(-age * 25.0);",                    // stretched as it breaks away, then rounds up
-    "  b.x *= 1.0 + 0.4 * clamp(-b.y / max(rb, 0.01), 0.0, 1.0);",
+    // A teardrop, pointed on top: stretched as it breaks away, and more as it falls faster.
+    "  b.y /= 1.0 + 0.85 * exp(-age * 25.0) + 0.35 * a;",
+    "  b.x *= 1.0 + 0.7 * clamp(-b.y / max(rb, 0.01), 0.0, 1.0);",
     "  float d = length(b) - rb;",
-    // The faint wet trace it leaves behind, fading to nothing towards where it broke away.
+    // The thin string it pulls out as it breaks away, which snaps and is gone within moments.
     "  float ty = clamp(q.y, y0, yd);",
-    "  float rt = rad * 0.18 * (1.0 - a) * sqrt(clamp((ty - y0) / (yd - y0 + 1.0), 0.0, 1.0));",
-    "  float dt = length(vec2(q.x - cx, q.y - ty)) - rt;",
+    "  float rt = rad * 0.18 * (1.0 - smoothstep(0.0, 0.05, age)) * sqrt(clamp((ty - y0) / (yd - y0 + 1.0), 0.0, 1.0));",
+    "  if (age >= 0.05) return d;",                                // gone: don't leave a hairline behind
+    "  float dt = length(vec2(q.x - cx, q.y - ty)) - rt + 0.5;",
     "  return smin(d, dt, max(rb, 0.3) * 0.6);",
     "}",
 
@@ -152,7 +157,8 @@
     "float drip(vec2 p, vec4 dr, float H, out float L) {",
     "  L = 0.0;",
     // Skip drips too far away sideways to reach this pixel (keeps the shader fast).
-    "  if (abs(p.x - dr.x) > u_spread * 0.5 + 0.16 * (dr.z * 2.4 + 60.0) + " + (2 * DRIFT + 6 * THICKNESS).toFixed(1) + " + dr.y * 5.0) return 1e5;",
+    "  if (abs(p.x - dr.x) > u_spread * 0.5 + 0.16 * (dr.z * 4.4 + 150.0) + " + (2 * DRIFT + 6 * THICKNESS).toFixed(1) + " + dr.y * 5.0) return 1e5;",
+    "  if (p.y > H + dr.z * 3.5 + 150.0 + dr.y * 6.0) return 1e5;",   // or too far below
     "  float period = (9.0 + 12.0 * fract(dr.w * 7.13)) * " + SLOWNESS.toFixed(2) + ";",
     "  float c = u_time / period + dr.w;",
     "  float s = fract(c);",
@@ -166,7 +172,7 @@
     "  L = len * u * u * (1.4 - 0.4 * u);",                    // accelerates
     "  float appear = smoothstep(0.0, 0.06, s);",
     "  float swell = smoothstep(0.0, 0.14, s);",
-    "  float neck = (1.0 - smoothstep(0.74, 0.9, s)) * appear;",
+    "  float neck = (1.0 - smoothstep(0.76, 0.86, s)) * appear;",   // trail thins quickly as the drop breaks away
     "  float r1 = rMax * neck;",
     "  float r2 = rad * " + Math.min(0.85, 0.5 + 0.25 * (THICKNESS - 1)).toFixed(2) + " * neck;", // trail thinner than the drop (less so when thick)
     "  float d = 1e5;",
@@ -352,7 +358,7 @@
       data[i * 4 + 1] = radius;
       data[i * 4 + 2] = len;
       data[i * 4 + 3] = rand() * 100;
-      maxLen = Math.max(maxLen, len * 1.25 + 1.4 * (40 + 0.75 * len) + radius * 6); // longest drip + sliding drop
+      maxLen = Math.max(maxLen, len * 1.25 + 1.3 * (110 + 1.75 * len) + radius * 6); // longest drip + falling drop
     }
     t.drips = data;
     t.count = count;
