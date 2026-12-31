@@ -20,6 +20,7 @@
   var MAX_DRIPS = 20;
   var PAD = 16;        // px of room left/right of each image for shadows
   var MAX_DPR = 2;
+  var SLOWNESS = 1.5;  // 1 = original speed; higher = slower drips (each one takes 9-21 s times this)
 
   // ---------- WebGL setup ----------
 
@@ -94,7 +95,7 @@
     // The path is fixed for the whole cycle, so a drip only ever extends down it.
     // Returns the drip's signed distance; L gets its current length.
     "float drip(vec2 p, vec4 dr, float H, out float L) {",
-    "  float period = 9.0 + 12.0 * fract(dr.w * 7.13);",
+    "  float period = (9.0 + 12.0 * fract(dr.w * 7.13)) * " + SLOWNESS.toFixed(2) + ";",
     "  float c = u_time / period + dr.w;",
     "  float s = fract(c);",
     "  float seed = floor(c) * 13.7 + dr.w;",
