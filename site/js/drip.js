@@ -92,36 +92,75 @@
     //   0.14-0.80  it runs down, speeding up as it gets heavier, with small hesitations (stick, then slip),
     //              leaving a thin trail behind a heavier teardrop
     //   0.74-0.90  the trail thins away to nothing
-    //   0.80-1.00  the drop at the tip breaks off, falls (accelerating) and shrinks away
+    //   0.85-      the drop at the tip breaks away and slides on down the page, slowly giving up its
+    //              liquid to a faint wet trace behind it until it is gone. It outlives its cycle: a drop
+    //              can still be sliding while the next drip gathers at the edge.
     // Each new cycle starts a fresh drip at a slightly different spot along the edge, with its own
     // length, thickness and lumpiness, and a path steered by its colour, so no two drips run the same way.
     // The path is fixed for the whole cycle, so a drip only ever extends down it.
-    // Returns the drip's signed distance; L gets its current length.
-    "float drip(vec2 p, vec4 dr, float H, out float L) {",
-    "  float period = (9.0 + 12.0 * fract(dr.w * 7.13)) * " + SLOWNESS.toFixed(2) + ";",
-    "  float c = u_time / period + dr.w;",
-    "  float s = fract(c);",
-    "  float seed = floor(c) * 13.7 + dr.w;",
-    "  float rad = dr.y * (0.75 + 0.5 * hash(seed + 2.3));",   // thickness varies per drip
-    "  float len = dr.z * (0.55 + 0.7 * hash(seed + 1.1));",   // so does length
-    "  float cx = dr.x + (hash(seed) - 0.5) * u_spread;",
-    "  float rMax = rad * 1.9;",
-    "  float drift = " + DRIFT.toFixed(1) + " * min(1.0, rad / 3.0);", // how far the path can meander (px)
-    "  cx = clamp(cx, rMax + drift, u_size.x - rMax - drift);",
+
+    // Everything about cycle n of a drip that doesn't depend on the pixel being drawn.
     // The path is steered by the colour the drip carries (the image's bottom edge where it starts):
     // its brightness picks the stretch of a smooth noise field it follows, and its warmth (red against
     // blue) tilts it, so drips of similar colour meander alike. No fast wiggle: a slow, natural drift.
+    "void cycle(vec4 dr, float n, float H, out float rad, out float len, out float cx,",
+    "           out float drift, out float lean, out float key, out float seed) {",
+    "  seed = n * 13.7 + dr.w;",
+    "  rad = dr.y * (0.75 + 0.5 * hash(seed + 2.3));",   // thickness varies per drip
+    "  len = dr.z * (0.55 + 0.7 * hash(seed + 1.1));",   // so does length
+    "  float rMax = rad * 1.9;",
+    "  drift = " + DRIFT.toFixed(1) + " * min(1.0, rad / 3.0);", // how far the path can meander (px)
+    "  cx = clamp(dr.x + (hash(seed) - 0.5) * u_spread, rMax + drift, u_size.x - rMax - drift);",
     "  vec3 tone = texture2D(u_tex, vec2(cx, H - 0.5) / u_size).rgb;",
     "  float lum = dot(tone, vec3(0.299, 0.587, 0.114));",
-    "  float warm = tone.r - tone.b;",
-    "  float lean = (hash(seed + 3.7) - 0.5) * 0.08 + warm * 0.12;",
-    "  float reach = len * 1.6 + 40.0;",                        // keep the leaning tip and falling drop over the image
+    "  lean = (hash(seed + 3.7) - 0.5) * 0.08 + (tone.r - tone.b) * 0.12;",
+    "  float reach = len * 1.9 + 60.0;",                 // keep the leaning drip and sliding drop over the image
     "  lean = clamp(lean, -(cx - rMax - drift) / reach, (u_size.x - rMax - drift - cx) / reach);",
-    "  float y = max(p.y - H, 0.0);",
-    "  float key = lum * 9.0 + hash(seed + 4.9) * 0.6;",
+    "  key = lum * 9.0 + hash(seed + 4.9) * 0.6;",
+    "}",
+
+    // How far the path has moved sideways, y px below the edge.
+    "float pathOff(float y, float lean, float drift, float key) {",
     "  float wander = vnoise(vec2(y * 0.011, key)) - vnoise(vec2(0.0, key));", // 0 at the edge, grows smoothly
-    "  float off = lean * y + drift * 2.0 * wander * smoothstep(0.0, 40.0, y);",
-    "  vec2 q = vec2(p.x - off, p.y);",
+    "  return lean * y + drift * 2.0 * wander * smoothstep(0.0, 40.0, y);",
+    "}",
+
+    // A drop that broke away `age` cycles ago. Its colour (through noise) sets how long it lasts and how
+    // it slides: hesitating, then hurrying, then hesitating again, never moving up.
+    "float droplet(vec2 p, float H, float age, float rad, float len, float cx, float lean, float drift, float key) {",
+    "  float life = 0.55 + 0.55 * vnoise(vec2(key * 1.7, 2.3));",   // 0.55-1.1 cycles
+    "  float a = age / life;",
+    "  if (a >= 1.0) return 1e5;",
+    "  float w = a + 0.5 * (vnoise(vec2(a * 6.0, key + 7.0)) - vnoise(vec2(0.0, key + 7.0))) / 6.0;",
+    "  float travel = (40.0 + len * 0.6) * (0.8 + 0.6 * hash(key * 3.1));",
+    "  float y0 = H + len - rad * 0.4;",                          // where it broke away
+    "  float yd = y0 + travel * w;",
+    "  float rb = rad * 1.15 * pow(1.0 - a, 0.35);",              // keeps most of its size until late on
+    "  vec2 q = vec2(p.x - pathOff(max(p.y - H, 0.0), lean, drift, key), p.y);",
+    "  vec2 b = q - vec2(cx, yd);",
+    "  b.y /= 1.0 + 0.85 * exp(-age * 25.0);",                    // stretched as it breaks away, then rounds up
+    "  b.x *= 1.0 + 0.4 * clamp(-b.y / max(rb, 0.01), 0.0, 1.0);",
+    "  float d = length(b) - rb;",
+    // The faint wet trace it leaves behind, fading to nothing towards where it broke away.
+    "  float ty = clamp(q.y, y0, yd);",
+    "  float rt = rad * 0.18 * (1.0 - a) * sqrt(clamp((ty - y0) / (yd - y0 + 1.0), 0.0, 1.0));",
+    "  float dt = length(vec2(q.x - cx, q.y - ty)) - rt;",
+    "  return smin(d, dt, max(rb, 0.3) * 0.6);",
+    "}",
+
+    // Returns the drip's signed distance; L gets its current length.
+    "float drip(vec2 p, vec4 dr, float H, out float L) {",
+    "  L = 0.0;",
+    // Skip drips too far away sideways to reach this pixel (keeps the shader fast).
+    "  if (abs(p.x - dr.x) > u_spread * 0.5 + 0.16 * (dr.z * 2.4 + 60.0) + " + (2 * DRIFT + 6 * THICKNESS).toFixed(1) + " + dr.y * 5.0) return 1e5;",
+    "  float period = (9.0 + 12.0 * fract(dr.w * 7.13)) * " + SLOWNESS.toFixed(2) + ";",
+    "  float c = u_time / period + dr.w;",
+    "  float s = fract(c);",
+    "  float rad, len, cx, drift, lean, key, seed;",
+    "  cycle(dr, floor(c), H, rad, len, cx, drift, lean, key, seed);",
+    "  float rMax = rad * 1.9;",
+    "  float y = max(p.y - H, 0.0);",
+    "  vec2 q = vec2(p.x - pathOff(y, lean, drift, key), p.y);",
     "  float u = clamp((s - 0.14) / 0.66, 0.0, 1.0);",
     "  u = clamp(u + 0.03 * sin(u * 19.0 + 6.28 * hash(seed + 11.3)), 0.0, 1.0);", // still never moves up
     "  L = len * u * u * (1.4 - 0.4 * u);",                    // accelerates
@@ -138,17 +177,24 @@
     "    float lump = sin(y * (0.09 + 0.07 * hash(seed + 9.7)) + 6.28 * hash(seed + 10.3));",
     "    d -= lump * r2 * 0.18 * smoothstep(4.0, 14.0, y);",
     "  }",
-    "  float fall = pow(smoothstep(0.8, 1.0, s), 2.0) * (40.0 + len * 0.6);",
-    "  float rb = rad * (0.7 + 0.45 * swell) * appear * (1.0 - smoothstep(0.86, 1.0, s));",
-    "  if (rb > 0.25) {",
+    "  if (s < 0.85) {",
     // The heavier drop at the tip: a teardrop, narrower where it joins the trail, stretched as it
-    // runs and most of all as it breaks away.
-    "    vec2 b = q - vec2(cx, H + L - rad * 0.4 + fall);",
-    "    float stretch = 1.0 + 0.25 * u + 0.5 * smoothstep(0.78, 0.9, s) * (1.0 - smoothstep(0.9, 1.0, s));",
-    "    b.y /= stretch;",
-    "    b.x *= 1.0 + 0.4 * clamp(-b.y / rb, 0.0, 1.0);",
-    "    float bulb = length(b) - rb;",
-    "    d = smin(d, bulb, max(r2, 0.3) * 1.3);",
+    // runs and most of all just before it breaks away.
+    "    float rb = rad * (0.7 + 0.45 * swell) * appear;",
+    "    if (rb > 0.25) {",
+    "      vec2 b = q - vec2(cx, H + L - rad * 0.4);",
+    "      b.y /= 1.0 + 0.25 * u + 0.6 * smoothstep(0.78, 0.85, s);",
+    "      b.x *= 1.0 + 0.4 * clamp(-b.y / rb, 0.0, 1.0);",
+    "      d = smin(d, length(b) - rb, max(r2, 0.3) * 1.3);",
+    "    }",
+    "  } else {",
+    "    d = smin(d, droplet(p, H, s - 0.85, rad, len, cx, lean, drift, key), max(r2, 0.3) * 1.3);",
+    "  }",
+    // The previous drip's drop may still be sliding down the page.
+    "  if (s < 0.95) {",
+    "    float prad, plen, pcx, pdrift, plean, pkey, pseed;",
+    "    cycle(dr, floor(c) - 1.0, H, prad, plen, pcx, pdrift, plean, pkey, pseed);",
+    "    d = min(d, droplet(p, H, s + 0.15, prad, plen, pcx, plean, pdrift, pkey));",
     "  }",
     "  return d;",
     "}",
@@ -306,7 +352,7 @@
       data[i * 4 + 1] = radius;
       data[i * 4 + 2] = len;
       data[i * 4 + 3] = rand() * 100;
-      maxLen = Math.max(maxLen, len * 1.25 * 1.6 + 40 + radius * 4); // longest cycle's length + falling drop
+      maxLen = Math.max(maxLen, len * 1.25 + 1.4 * (40 + 0.75 * len) + radius * 6); // longest drip + sliding drop
     }
     t.drips = data;
     t.count = count;
