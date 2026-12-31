@@ -14,3 +14,7 @@ site/ig/*
 node_modules/
 .DS_Store
 Thumbs.db
+
+# Squarespace archive: large, and the export holds an email address. Back it up elsewhere.
+squarespace-archive/
+capture/squarespace-export.xml

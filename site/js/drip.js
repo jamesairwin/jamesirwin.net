@@ -1,4 +1,4 @@
-// Experimental "melting grid" effect (drip-test.html only).
+// "Melting grid" effect on the home page.
 //
 // One fixed, transparent WebGL canvas sits behind the page content. For each grid tile it redraws the
 // post image with its bottom edge melting: thick, lit drips that run out into the page and the gaps
@@ -76,10 +76,18 @@
     "  return dot(p, vec2(a, b)) - r1;",
     "}",
     "float hash(float n) { return fract(sin(n) * 43758.5453); }",
+    "float vnoise(vec2 x) {",
+    "  vec2 i = floor(x), f = fract(x);",
+    "  f = f * f * (3.0 - 2.0 * f);",
+    "  float n = i.x + i.y * 57.0;",
+    "  return mix(mix(hash(n), hash(n + 1.0), f.x), mix(hash(n + 57.0), hash(n + 58.0), f.x), f.y);",
+    "}",
 
     // One drip's life, which only ever moves downwards:
-    //   0.00-0.80  grows down from the edge, slowing as it lengthens (thick liquid)
-    //   0.72-0.92  the neck thins away to nothing
+    //   0.00-0.14  a bead of liquid gathers at the edge
+    //   0.14-0.80  it runs down, speeding up as it gets heavier, with small hesitations (stick, then slip),
+    //              leaving a thin trail behind a heavier teardrop
+    //   0.74-0.90  the trail thins away to nothing
     //   0.80-1.00  the drop at the tip breaks off, falls (accelerating) and shrinks away
     // Each new cycle starts a fresh drip at a slightly different spot along the edge, with its own
     // length, thickness, lean, wiggle and lumpiness, so no two drips run the same way.
@@ -106,12 +114,14 @@
     "  float wob = sin(y * f1 + ph1) - sin(ph1) + 0.4 * (sin(y * f2 + ph2) - sin(ph2));",
     "  float off = lean * y + amp * wob * smoothstep(0.0, 25.0, y);",
     "  vec2 q = vec2(p.x - off, p.y);",
-    "  float g = smoothstep(0.0, 0.8, s);",
-    "  L = len * (1.0 - (1.0 - g) * (1.0 - g));",
-    "  float appear = smoothstep(0.0, 0.08, s);",
-    "  float neck = (1.0 - smoothstep(0.72, 0.92, s)) * appear;",
+    "  float u = clamp((s - 0.14) / 0.66, 0.0, 1.0);",
+    "  u = clamp(u + 0.03 * sin(u * 19.0 + 6.28 * hash(seed + 11.3)), 0.0, 1.0);", // still never moves up
+    "  L = len * u * u * (1.4 - 0.4 * u);",                    // accelerates
+    "  float appear = smoothstep(0.0, 0.06, s);",
+    "  float swell = smoothstep(0.0, 0.14, s);",
+    "  float neck = (1.0 - smoothstep(0.74, 0.9, s)) * appear;",
     "  float r1 = rMax * neck;",
-    "  float r2 = rad * 0.8 * neck;",
+    "  float r2 = rad * 0.5 * neck;",                          // the trail is thinner than the drop
     "  float d = 1e5;",
     "  if (r1 > 0.25) {",
     "    float h = max(L + r1 - r2, r1 - r2 + 0.5);",
@@ -121,22 +131,33 @@
     "    d -= lump * r2 * 0.28 * smoothstep(4.0, 14.0, y);",
     "  }",
     "  float fall = pow(smoothstep(0.8, 1.0, s), 2.0) * (40.0 + len * 0.6);",
-    "  float rb = rad * 1.08 * appear * (1.0 - smoothstep(0.86, 1.0, s));",
+    "  float rb = rad * (0.7 + 0.45 * swell) * appear * (1.0 - smoothstep(0.86, 1.0, s));",
     "  if (rb > 0.25) {",
-    "    float bulb = length(q - vec2(cx, H + L - rad * 0.5 + fall)) - rb;", // the heavier drop at the tip
-    "    d = smin(d, bulb, max(r2, 0.3) * 0.9);",
+    // The heavier drop at the tip: a teardrop, narrower where it joins the trail, stretched as it
+    // runs and most of all as it breaks away.
+    "    vec2 b = q - vec2(cx, H + L - rad * 0.4 + fall);",
+    "    float stretch = 1.0 + 0.25 * u + 0.5 * smoothstep(0.78, 0.9, s) * (1.0 - smoothstep(0.9, 1.0, s));",
+    "    b.y /= stretch;",
+    "    b.x *= 1.0 + 0.4 * clamp(-b.y / rb, 0.0, 1.0);",
+    "    float bulb = length(b) - rb;",
+    "    d = smin(d, bulb, max(r2, 0.3) * 1.3);",
     "  }",
     "  return d;",
     "}",
 
     // Signed distance to the whole liquid shape: the image rectangle plus its drips, smoothly joined.
     "float shape(vec2 p) {",
-    "  float d = sdBox(p - u_size * 0.5, u_size * 0.5);",
+    // Along the whole bottom edge the liquid sags a little, unevenly, before it breaks into drips.
+    "  float sag = 2.2 * (0.5 + 0.5 * sin(p.x * 0.043 + 1.3) * sin(p.x * 0.019 + 4.1));",
+    "  vec2 box = vec2(u_size.x, u_size.y + sag) * 0.5;",
+    "  float d = sdBox(p - box, box);",
     "  float L;",
     "  for (int i = 0; i < " + MAX_DRIPS + "; i++) {",
     "    if (i >= u_count) break;",
     "    d = smin(d, drip(p, u_drip[i], u_size.y, L), 6.0);",
     "  }",
+    // Real liquid never has a perfectly smooth outline.
+    "  d += (vnoise(p * 0.22) - 0.5) * 0.8 * smoothstep(u_size.y - 1.0, u_size.y + 6.0, p.y);",
     "  return d;",
     "}",
 
@@ -152,32 +173,42 @@
     "  float hb = H;",
     "  float d = shape(p);",
     "  float alpha = 1.0 - smoothstep(-u_aa, u_aa, d);",
-    // Soft shadow cast down and to the right, only below the image's bottom edge.
-    "  float ds = shape(p - vec2(2.0, 4.0));",
-    "  float shadow = (1.0 - smoothstep(-2.0, 4.0, ds)) * 0.2 * smoothstep(hb - 2.0, hb + 4.0, p.y);",
+    // A faint shadow close in, so the liquid sits on the page rather than floating above it like a sticker.
+    "  float ds = shape(p - vec2(0.8, 1.6));",
+    "  float shadow = (1.0 - smoothstep(-1.0, 2.5, ds)) * 0.07 * smoothstep(hb, hb + 4.0, p.y);",
     "  if (alpha <= 0.001) {",
     "    if (shadow <= 0.001) discard;",
     "    gl_FragColor = vec4(0.0, 0.0, 0.0, shadow);",
     "    return;",
     "  }",
-    // Colour: the image itself stays put; below its edge the liquid carries the colours of the bottom
-    // row of pixels, with a slight wobble. (Nothing here moves upwards.)
-    "  float below = max(p.y - hb, 0.0);",
-    "  float sy = H - 0.5 - 3.0 * exp(-below / 20.0);",
-    "  float k = smoothstep(hb, hb + 10.0, p.y);",
-    "  float sx = p.x + sin(p.y * 0.08 + u_time * 0.3) * 1.5 * k;",
-    "  vec2 uv = clamp(vec2(sx, sy) / u_size, 0.5 / u_size, 1.0 - 0.5 / u_size);",
-    "  vec3 col = texture2D(u_tex, p.y < hb ? clamp(p / u_size, 0.0, 1.0) : uv).rgb;",
-    // Thickness: treat the liquid as a rounded bead and light it from the top left.
+    // Surface: treat the liquid as a rounded bead, thickest in the middle.
     "  float gx = shape(p + vec2(1.0, 0.0)) - d;",
     "  float gy = shape(p + vec2(0.0, 1.0)) - d;",
     "  vec2 g = normalize(vec2(gx, gy) + 1e-5);",
-    "  float hgt = sqrt(clamp(-d / 7.0, 0.0, 1.0));",
-    "  vec3 n = normalize(vec3(g * (1.0 - hgt) * 1.6, max(hgt, 0.2)));",
-    "  vec3 Ld = normalize(vec3(-0.45, -0.75, 0.9));",
-    "  float diff = clamp(dot(n, Ld), 0.0, 1.0);",
-    "  float spec = pow(clamp(dot(reflect(-Ld, n), vec3(0.0, 0.0, 1.0)), 0.0, 1.0), 28.0);",
-    "  vec3 lit = col * (0.55 + 0.6 * diff) + vec3(spec) * 0.55;",
+    "  float th = clamp(-d / 6.0, 0.0, 1.0);",
+    "  float hgt = sqrt(th);",
+    "  vec3 n = normalize(vec3(g * (1.0 - hgt) * 1.8, max(hgt, 0.15)));",
+    // Colour: the image itself stays put; below its edge the liquid carries the colours of the bottom
+    // row of pixels, with a slight wobble, bent a little by the curve of the liquid like a lens.
+    // (Nothing here moves upwards.)
+    "  float below = max(p.y - hb, 0.0);",
+    "  float k = smoothstep(hb, hb + 10.0, p.y);",
+    "  vec2 bend = n.xy * 5.0 * (1.0 - hgt);",
+    "  float sy = H - 0.5 - 3.0 * exp(-below / 20.0) - abs(bend.y) * 0.6;",
+    "  float sx = p.x + (sin(p.y * 0.08 + u_time * 0.3) * 1.5 + bend.x) * k;",
+    "  vec2 uv = clamp(vec2(sx, sy) / u_size, 0.5 / u_size, 1.0 - 0.5 / u_size);",
+    "  vec3 col = texture2D(u_tex, p.y < hb ? clamp((p + bend * 0.3) / u_size, 0.0, 1.0) : uv).rgb;",
+    // Thicker liquid absorbs more light, so the colour deepens towards the middle of a drop.
+    "  col = mix(col, col * col, 0.3 * th * smoothstep(hb, hb + 4.0, p.y));",
+    // Wet, not plastic: hardly any shading across the surface, just small sharp highlights. A key light
+    // from the top left puts a bright spot on each drop; a lower one runs a thin streak down each trail.
+    "  vec3 L1 = normalize(vec3(-0.4, -0.8, 0.7));",
+    "  vec3 L2 = normalize(vec3(-0.6, -0.1, 0.8));",
+    "  float n1 = max(dot(n, normalize(L1 + vec3(0.0, 0.0, 1.0))), 0.0);",
+    "  float n2 = max(dot(n, normalize(L2 + vec3(0.0, 0.0, 1.0))), 0.0);",
+    "  float diff = clamp(dot(n, L1), 0.0, 1.0);",
+    "  float spec = pow(n1, 140.0) * 1.2 + pow(n2, 90.0) * 0.45 + pow(n1, 16.0) * 0.05;",
+    "  vec3 lit = col * (0.9 + 0.14 * diff) + vec3(spec);",
     "  col = mix(col, lit, smoothstep(hb - 12.0, hb - 2.0, p.y));",
     "  float a = alpha + shadow * (1.0 - alpha);",
     "  gl_FragColor = vec4(col * alpha, a);",
