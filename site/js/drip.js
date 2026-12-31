@@ -21,6 +21,7 @@
   var PAD = 16;        // px of room left/right of each image for shadows
   var MAX_DPR = 2;
   var SLOWNESS = 1.5;  // 1 = original speed; higher = slower drips (each one takes 9-21 s times this)
+  var SHADOW = 0.2;    // darkness of the shadow behind the drips: 0 = none, 0.2 = original, 0.4 = strong
 
   // ---------- WebGL setup ----------
 
@@ -174,9 +175,10 @@
     "  float hb = H;",
     "  float d = shape(p);",
     "  float alpha = 1.0 - smoothstep(-u_aa, u_aa, d);",
-    // A faint shadow close in, so the liquid sits on the page rather than floating above it like a sticker.
-    "  float ds = shape(p - vec2(0.8, 1.6));",
-    "  float shadow = (1.0 - smoothstep(-1.0, 2.5, ds)) * 0.07 * smoothstep(hb, hb + 4.0, p.y);",
+    // Soft shadow cast down and to the right, only below the image's bottom edge: it lifts pale drips
+    // off the white page.
+    "  float ds = shape(p - vec2(2.0, 4.0));",
+    "  float shadow = (1.0 - smoothstep(-2.0, 4.0, ds)) * " + SHADOW.toFixed(2) + " * smoothstep(hb - 2.0, hb + 4.0, p.y);",
     "  if (alpha <= 0.001) {",
     "    if (shadow <= 0.001) discard;",
     "    gl_FragColor = vec4(0.0, 0.0, 0.0, shadow);",
