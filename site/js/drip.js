@@ -21,7 +21,8 @@
   var PAD = 16;        // px of room left/right of each image for shadows
   var MAX_DPR = 2;
   var SLOWNESS = 1.5;  // 1 = original speed; higher = slower drips (each one takes 9-21 s times this)
-  var SHADOW = 0.1;    // darkness of the shadow behind the drips: 0 = none, 0.2 = original, 0.4 = strong
+  var THICKNESS = 1.6; // how gloopy the liquid is: 1 = thin runny drips, 2 = very thick and gloopy
+  var SHADOW = 0.1;   // darkness of the shadow behind the drips: 0 = none, 0.2 = original, 0.4 = strong
 
   // ---------- WebGL setup ----------
 
@@ -123,7 +124,7 @@
     "  float swell = smoothstep(0.0, 0.14, s);",
     "  float neck = (1.0 - smoothstep(0.74, 0.9, s)) * appear;",
     "  float r1 = rMax * neck;",
-    "  float r2 = rad * 0.5 * neck;",                          // the trail is thinner than the drop
+    "  float r2 = rad * " + Math.min(0.85, 0.5 + 0.25 * (THICKNESS - 1)).toFixed(2) + " * neck;", // trail thinner than the drop (less so when thick)
     "  float d = 1e5;",
     "  if (r1 > 0.25) {",
     "    float h = max(L + r1 - r2, r1 - r2 + 0.5);",
@@ -156,7 +157,7 @@
     "  float L;",
     "  for (int i = 0; i < " + MAX_DRIPS + "; i++) {",
     "    if (i >= u_count) break;",
-    "    d = smin(d, drip(p, u_drip[i], u_size.y, L), 6.0);",
+    "    d = smin(d, drip(p, u_drip[i], u_size.y, L), " + (6 * THICKNESS).toFixed(1) + ");", // thicker liquid: broader joins
     "  }",
     // Real liquid never has a perfectly smooth outline.
     "  d += (vnoise(p * 0.22) - 0.5) * 0.8 * smoothstep(u_size.y - 1.0, u_size.y + 6.0, p.y);",
@@ -188,7 +189,7 @@
     "  float gx = shape(p + vec2(1.0, 0.0)) - d;",
     "  float gy = shape(p + vec2(0.0, 1.0)) - d;",
     "  vec2 g = normalize(vec2(gx, gy) + 1e-5);",
-    "  float th = clamp(-d / 6.0, 0.0, 1.0);",
+    "  float th = clamp(-d / " + (6 * THICKNESS).toFixed(1) + ", 0.0, 1.0);",
     "  float hgt = sqrt(th);",
     "  vec3 n = normalize(vec3(g * (1.0 - hgt) * 1.8, max(hgt, 0.15)));",
     // Colour: the image itself stays put; below its edge the liquid carries the colours of the bottom
@@ -286,12 +287,12 @@
   function makeDrips(t) {
     var rand = seededRandom(t.img.currentSrc || t.img.src);
     var scale = Math.min(1.3, Math.max(0.6, t.W / 300));
-    var count = Math.max(4, Math.min(MAX_DRIPS, Math.round(t.W / 22)));
+    var count = Math.max(4, Math.min(MAX_DRIPS, Math.round(t.W / (22 * THICKNESS))));
     var data = new Float32Array(MAX_DRIPS * 4);
     var maxLen = 0;
     t.spread = t.W / count;
     for (var i = 0; i < count; i++) {
-      var radius = (2.2 + 3.6 * rand()) * scale;
+      var radius = (2.2 + 3.6 * rand()) * scale * THICKNESS;
       var r1 = radius * 1.25 * 1.9;
       var cx = t.W * (i + 0.15 + 0.7 * rand()) / count;
       cx = Math.min(t.W - r1, Math.max(r1, cx));
