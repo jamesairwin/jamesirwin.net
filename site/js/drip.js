@@ -2,7 +2,8 @@
 //
 // One fixed, transparent WebGL canvas sits behind the page content. For each grid tile it redraws the
 // post image with its bottom edge melting: thick, lit drips that run out into the page and the gaps
-// below. Each drip grows downwards, its drop breaks off and falls, and a new one starts; nothing moves up.
+// below. Most drips swell, stretch and slowly draw back. Now and then one lets go of a drop, which falls onto
+// the image below and is absorbed by it, its colour blooming in the image for a moment.
 // The real <img> stays in the page (invisible) so links, focus, screen readers and search engines are
 // unaffected. If WebGL is missing, the context is lost, or the
 // visitor prefers reduced motion, nothing changes and the plain grid shows.
@@ -22,6 +23,7 @@
   var MAX_DPR = 2;
   var SLOWNESS = 1.5;  // 1 = original speed; higher = slower drips (each one takes 9-21 s times this)
   var THICKNESS = 1.6; // how gloopy the liquid is: 1 = thin runny drips, 2 = very thick and gloopy
+  var DROPS = 0.1;     // how often a drip lets go of a drop: 0 = never, 0.1 = one time in ten, 1 = every time
   var FALL = 1;        // how fast a drop falls once it breaks away: 1 = normal, 2 = twice as fast, 0.5 = slower
   var DRIFT = 5;      // how far a drip's path meanders from a straight line (px): 0 = straight down
   var SHADOW = 0.1;  // darkness of the shadow behind the drips: 0 = none, 0.2 = original, 0.4 = strong
@@ -60,6 +62,8 @@
     "uniform vec4 u_drip[" + MAX_DRIPS + "];", // centre x, radius, max length, phase
     "uniform int u_count;",
     "uniform float u_spread;",       // how far a drip's position moves between cycles (px)
+    "uniform vec4 u_below;",         // the image below: x, y, w, h in local px. w = 0: none, drops fall to y. y = 0: no drops
+    "uniform sampler2D u_tex2;",     // the image below
     "varying vec2 v_p;",             // local px: (0,0) = image top-left, y down
 
     "float smin(float a, float b, float k) {",
@@ -88,17 +92,23 @@
     "  return mix(mix(hash(n), hash(n + 1.0), f.x), mix(hash(n + 57.0), hash(n + 58.0), f.x), f.y);",
     "}",
 
-    // One drip's life, which only ever moves downwards:
+    // One drip's life:
     //   0.00-0.14  a bead of liquid gathers at the edge
-    //   0.14-0.80  it runs down, speeding up as it gets heavier, with small hesitations (stick, then slip),
+    //   0.14-0.66  it runs down, speeding up as it gets heavier, with small hesitations (stick, then slip),
     //              leaving a thin trail behind a heavier teardrop
-    //   0.74-0.90  the trail thins away to nothing
-    //   0.85-      the drop at the tip breaks away and slides on down the page, slowly giving up its
-    //              liquid to a faint wet trace behind it until it is gone. It outlives its cycle: a drop
-    //              can still be sliding while the next drip gathers at the edge.
+    // Then, for most drips:
+    //   0.72-1.00  it isn't heavy enough to fall, so it slowly draws back and sinks into the edge
+    // or, for the few that let go (DROPS):
+    //   0.62-0.72  the trail thins away to nothing
+    //   0.70-      the drop breaks away, falls, and lands on the image below. There is always time for this
+    //              before the cycle ends.
     // Each new cycle starts a fresh drip at a slightly different spot along the edge, with its own
     // length, thickness and lumpiness, and a path steered by its colour, so no two drips run the same way.
-    // The path is fixed for the whole cycle, so a drip only ever extends down it.
+
+    // Noted while measuring the shape, for colouring it:
+    "float gAtt;",   // distance to the liquid still attached to this image
+    "float gDrop;",  // distance to the nearest loose drop
+    "vec3 gHit;",    // the latest landing: x, drop radius, seconds since (0 = none)
 
     // Everything about cycle n of a drip that doesn't depend on the pixel being drawn.
     // The path is steered by the colour the drip carries (the image's bottom edge where it starts):
@@ -127,54 +137,80 @@
     "}",
 
     // A teardrop that broke away `t` seconds ago. It falls in real time, not at the slow pace of the drip
-    // cycle: from a gentle start it gathers speed like falling liquid, with only a slight unevenness.
-    // Its colour (through noise) sets how strongly it is pulled down, how far it falls and that
-    // unevenness. It never moves up.
+    // cycle: from a gentle start it gathers speed like falling liquid. Its colour (through noise) sets how
+    // strongly it is pulled down. When it reaches the image below it sinks in, spreading into a low mound
+    // that flattens away.
     "float droplet(vec2 p, float H, float t, float rad, float len, float cx, float lean, float drift, float key) {",
     "  float g = " + FALL.toFixed(2) + " * (90.0 + 120.0 * vnoise(vec2(key * 1.7, 2.3)));", // px/s²
     "  float fallen = 25.0 * t + 0.5 * g * t * t;",
-    "  fallen += 4.0 * (vnoise(vec2(t * 1.5, key + 7.0)) - vnoise(vec2(0.0, key + 7.0)));", // slight unevenness
-    "  float travel = (110.0 + len * 1.4) * (0.8 + 0.5 * hash(key * 3.1));",
-    "  float a = fallen / travel;",
-    "  if (a >= 1.0) return 1e5;",
+    "  float rb = rad * 1.15;",
     "  float y0 = H + len - rad * 0.4;",                          // where it broke away
     "  float yd = y0 + fallen;",
-    "  float rb = rad * 1.15 * (1.0 - smoothstep(0.75, 1.0, a));", // keeps its size, then shrinks away at the end
-    "  if (rb < 0.3) return 1e5;",
-    "  vec2 q = vec2(p.x - pathOff(max(p.y - H, 0.0), lean, drift, key), p.y);",
-    "  vec2 b = q - vec2(cx, yd);",
-    // A teardrop, pointed on top: stretched as it breaks away, and more as it falls faster.
-    "  b.y /= 1.0 + 0.85 * exp(-t * 3.0) + 0.35 * a;",
-    "  b.x *= 1.0 + 0.7 * clamp(-b.y / max(rb, 0.01), 0.0, 1.0);",
-    "  float d = length(b) - rb;",
+    "  float d = 1e5;",
+    "  if (yd < u_below.y + rb * 2.5) {",
+    "    vec2 q = vec2(p.x - pathOff(max(p.y - H, 0.0), lean, drift, key), p.y);",
+    "    vec2 b = q - vec2(cx, yd);",
+    // A teardrop, pointed on top: stretched as it breaks away, and a little as it falls faster.
+    "    b.y /= 1.0 + 0.85 * exp(-t * 3.0) + 0.3 * smoothstep(0.0, 1.5, t);",
+    "    b.x *= 1.0 + (0.4 + 0.3 * smoothstep(0.0, 0.3, t)) * clamp(-b.y / rb, 0.0, 1.0);",
+    "    d = length(b) - rb;",
     // The thin string it pulls out as it breaks away, which snaps and is gone within moments.
-    "  float ty = clamp(q.y, y0, yd);",
-    "  float rt = rad * 0.18 * (1.0 - smoothstep(0.0, 0.35, t)) * sqrt(clamp((ty - y0) / (yd - y0 + 1.0), 0.0, 1.0));",
-    "  if (t >= 0.35) return d;",                                  // gone: don't leave a hairline behind
-    "  float dt = length(vec2(q.x - cx, q.y - ty)) - rt + 0.5;",
-    "  return smin(d, dt, max(rb, 0.3) * 0.6);",
+    "    if (t < 0.35) {",
+    "      float ty = clamp(q.y, y0, yd);",
+    "      float rt = rad * 0.18 * (1.0 - smoothstep(0.0, 0.35, t)) * sqrt(clamp((ty - y0) / (yd - y0 + 1.0), 0.0, 1.0));",
+    "      float dt = length(vec2(q.x - cx, q.y - ty)) - rt + 0.5;",
+    "      d = smin(d, dt, rb * 0.6);",
+    "    }",
+    "  }",
+    "  if (u_below.z <= 0.0) return d;",
+    // Landing. The moment its lower edge touches follows from the fall above.
+    "  float gap = max(u_below.y - rb - y0, 0.0);",
+    "  float age = t - (sqrt(625.0 + 2.0 * g * gap) - 25.0) / g;",
+    "  if (age <= 0.0) return d;",
+    "  float hx = cx + pathOff(u_below.y - H, lean, drift, key);",
+    "  gHit = vec3(hx, rb, age);",
+    "  float mh = rb * 0.9 * smoothstep(0.0, 0.14, age) * exp(-age * 2.2) * (1.0 + 0.25 * sin(age * 13.0) * exp(-age * 2.5));",
+    "  if (mh < 0.3) return d;",
+    "  vec2 m = vec2(rb * (0.8 + 2.0 * (1.0 - exp(-age * 3.0))), mh);",
+    "  vec2 e = p - vec2(hx, u_below.y);",
+    "  float k0 = length(e / m), k1 = length(e / (m * m));",
+    "  float dm = k0 * (k0 - 1.0) / max(k1, 1e-4) + 0.8 * smoothstep(0.6, 1.4, age);",
+    "  return smin(d, dm, rb * 0.5);",
     "}",
 
-    // Returns the drip's signed distance; L gets its current length.
-    "float drip(vec2 p, vec4 dr, float H, out float L) {",
-    "  L = 0.0;",
+    // Returns the drip's signed distance.
+    "float drip(vec2 p, vec4 dr, float H) {",
     // Skip drips too far away sideways to reach this pixel (keeps the shader fast).
-    "  if (abs(p.x - dr.x) > u_spread * 0.5 + 0.16 * (dr.z * 4.4 + 150.0) + " + (2 * DRIFT + 6 * THICKNESS).toFixed(1) + " + dr.y * 5.0) return 1e5;",
-    "  if (p.y > H + dr.z * 3.5 + 150.0 + dr.y * 6.0) return 1e5;",   // or too far below
+    "  float reach = max(dr.z * 1.25, u_below.y - H);",
+    "  if (abs(p.x - dr.x) > u_spread * 0.5 + 0.16 * reach + " + (2 * DRIFT + 6 * THICKNESS).toFixed(1) + " + dr.y * 5.0) return 1e5;",
     "  float period = (9.0 + 12.0 * fract(dr.w * 7.13)) * " + SLOWNESS.toFixed(2) + ";",
     "  float c = u_time / period + dr.w;",
     "  float s = fract(c);",
+    "  bool lets = u_below.y > H + 24.0 && hash(floor(c) * 13.7 + dr.w + 6.1) < " + DROPS.toFixed(3) + ";",
+    "  if (!lets && p.y > H + dr.z * 1.25 + dr.y * 6.0 + 12.0) return 1e5;",   // too far below
     "  float rad, len, cx, drift, lean, key, seed;",
     "  cycle(dr, floor(c), H, rad, len, cx, drift, lean, key, seed);",
+    // Only let go over the image below (it may be narrower), and early enough to have some way to fall.
+    "  if (lets && u_below.z > 0.0) {",
+    "    float hx = cx + pathOff(u_below.y - H, lean, drift, key);",
+    "    lets = hx > u_below.x + rad * 3.3 && hx < u_below.x + u_below.z - rad * 3.3;",
+    // Not onto a white border: it would seem to land on nothing.
+    "    vec3 onto = texture2D(u_tex2, vec2((hx - u_below.x) / u_below.z, 2.0 / u_below.w)).rgb;",
+    "    if (min(onto.r, min(onto.g, onto.b)) > 0.93) lets = false;",
+    "  }",
+    "  if (lets) len = min(len, 0.45 * (u_below.y - H));",
     "  float rMax = rad * 1.9;",
     "  float y = max(p.y - H, 0.0);",
     "  vec2 q = vec2(p.x - pathOff(y, lean, drift, key), p.y);",
-    "  float u = clamp((s - 0.14) / 0.66, 0.0, 1.0);",
-    "  u = clamp(u + 0.03 * sin(u * 19.0 + 6.28 * hash(seed + 11.3)), 0.0, 1.0);", // still never moves up
-    "  L = len * u * u * (1.4 - 0.4 * u);",                    // accelerates
+    "  float u = clamp((s - 0.14) / 0.52, 0.0, 1.0);",
+    "  u += 0.12 * u * (1.0 - u) * sin(u * 19.0 + 6.28 * hash(seed + 11.3));", // hesitates, but still never moves up
+    "  float back = lets ? 0.0 : smoothstep(0.72, 0.98, s);",
+    "  float L = len * u * u * (1.4 - 0.4 * u) * (1.0 - back);",   // accelerates
     "  float appear = smoothstep(0.0, 0.06, s);",
+    "  if (!lets) appear *= 1.0 - smoothstep(0.88, 1.0, s);",      // sinks back into the edge
     "  float swell = smoothstep(0.0, 0.14, s);",
-    "  float neck = (1.0 - smoothstep(0.76, 0.86, s)) * appear;",   // trail thins quickly as the drop breaks away
+    "  float neck = appear;",
+    "  if (lets) neck *= 1.0 - smoothstep(0.62, 0.72, s);",        // trail thins quickly as the drop breaks away
     "  float r1 = rMax * neck;",
     "  float r2 = rad * " + Math.min(0.85, 0.5 + 0.25 * (THICKNESS - 1)).toFixed(2) + " * neck;", // trail thinner than the drop (less so when thick)
     "  float d = 1e5;",
@@ -185,25 +221,22 @@
     "    float lump = sin(y * (0.09 + 0.07 * hash(seed + 9.7)) + 6.28 * hash(seed + 10.3));",
     "    d -= lump * r2 * 0.18 * smoothstep(4.0, 14.0, y);",
     "  }",
-    "  if (s < 0.85) {",
+    "  if (lets && s >= 0.7) {",
+    "    gAtt = min(gAtt, d);",
+    "    float dd = droplet(p, H, (s - 0.7) * period, rad, len, cx, lean, drift, key);",
+    "    gDrop = min(gDrop, dd);",
+    "    return smin(d, dd, max(r2, 0.3) * 1.3);",
+    "  }",
     // The heavier drop at the tip: a teardrop, narrower where it joins the trail, stretched as it
     // runs and most of all just before it breaks away.
-    "    float rb = rad * (0.7 + 0.45 * swell) * appear;",
-    "    if (rb > 0.25) {",
-    "      vec2 b = q - vec2(cx, H + L - rad * 0.4);",
-    "      b.y /= 1.0 + 0.25 * u + 0.6 * smoothstep(0.78, 0.85, s);",
-    "      b.x *= 1.0 + 0.4 * clamp(-b.y / rb, 0.0, 1.0);",
-    "      d = smin(d, length(b) - rb, max(r2, 0.3) * 1.3);",
-    "    }",
-    "  } else {",
-    "    d = smin(d, droplet(p, H, (s - 0.85) * period, rad, len, cx, lean, drift, key), max(r2, 0.3) * 1.3);",
+    "  float rb = rad * (0.7 + 0.45 * swell) * appear;",
+    "  if (rb > 0.25) {",
+    "    vec2 b = q - vec2(cx, H + L - rad * 0.4);",
+    "    b.y /= 1.0 + 0.25 * u * (1.0 - back) + (lets ? 0.6 * smoothstep(0.63, 0.7, s) : 0.0);",
+    "    b.x *= 1.0 + 0.4 * clamp(-b.y / rb, 0.0, 1.0);",
+    "    d = smin(d, length(b) - rb, max(r2, 0.3) * 1.3);",
     "  }",
-    // The previous drip's drop may still be sliding down the page.
-    "  if ((s + 0.15) * period < " + (6 / Math.sqrt(FALL)).toFixed(2) + ") {",   // drops are gone within ~5 s
-    "    float prad, plen, pcx, pdrift, plean, pkey, pseed;",
-    "    cycle(dr, floor(c) - 1.0, H, prad, plen, pcx, pdrift, plean, pkey, pseed);",
-    "    d = min(d, droplet(p, H, (s + 0.15) * period, prad, plen, pcx, plean, pdrift, pkey));",
-    "  }",
+    "  gAtt = min(gAtt, d);",
     "  return d;",
     "}",
 
@@ -213,10 +246,11 @@
     "  float sag = 2.2 * (0.5 + 0.5 * sin(p.x * 0.043 + 1.3) * sin(p.x * 0.019 + 4.1));",
     "  vec2 box = vec2(u_size.x, u_size.y + sag) * 0.5;",
     "  float d = sdBox(p - box, box);",
-    "  float L;",
+    "  gAtt = d;",
+    "  gDrop = 1e5;",
     "  for (int i = 0; i < " + MAX_DRIPS + "; i++) {",
     "    if (i >= u_count) break;",
-    "    d = smin(d, drip(p, u_drip[i], u_size.y, L), " + (6 * THICKNESS).toFixed(1) + ");", // thicker liquid: broader joins
+    "    d = smin(d, drip(p, u_drip[i], u_size.y), " + (6 * THICKNESS).toFixed(1) + ");", // thicker liquid: broader joins
     "  }",
     // Real liquid never has a perfectly smooth outline.
     "  d += (vnoise(p * 0.22) - 0.5) * 0.8 * smoothstep(u_size.y - 1.0, u_size.y + 6.0, p.y);",
@@ -233,15 +267,39 @@
     "    return;",
     "  }",
     "  float hb = H;",
+    "  gHit = vec3(0.0);",
     "  float d = shape(p);",
+    "  vec3 hit = gHit;",
+    "  bool loose = gDrop < gAtt;",                              // this pixel belongs to a loose drop
+    "  bool lands = u_below.z > 0.0;",
     "  float alpha = 1.0 - smoothstep(-u_aa, u_aa, d);",
+    "  if (loose && lands) alpha *= 1.0 - smoothstep(u_below.y - 0.5, u_below.y + 0.5, p.y);", // sinks into the image below
     // Soft shadow cast down and to the right, only below the image's bottom edge: it lifts pale drips
     // off the white page.
     "  float ds = shape(p - vec2(2.0, 4.0));",
     "  float shadow = (1.0 - smoothstep(-2.0, 4.0, ds)) * " + SHADOW.toFixed(2) + " * smoothstep(hb - 2.0, hb + 4.0, p.y);",
+    // A landed drop has nothing left to cast a shadow with.
+    "  if (lands && hit.z > 0.0) shadow *= 1.0 - smoothstep(0.0, 0.35, hit.z) * smoothstep(u_below.y - hit.y * 2.0, u_below.y - hit.y, p.y);",
+    // Where a drop has just landed, its colour blooms into the image below and ripples it slightly,
+    // then fades as it is absorbed.
+    "  vec4 under = vec4(0.0);",
+    "  vec2 bp = p - u_below.xy;",
+    "  if (lands && hit.z > 0.0 && bp.x > 0.0 && bp.x < u_below.z && bp.y > 0.0 && bp.y < u_below.w - 18.0) {",
+    "    vec2 e = vec2(p.x - hit.x, bp.y);",
+    "    float r = length(e);",
+    "    float R = hit.y * (1.0 + 2.6 * (1.0 - exp(-hit.z * 1.6)));",
+    "    float env = (1.0 - smoothstep(R * 0.15, R, r)) * smoothstep(0.0, 0.2, hit.z) * (1.0 - smoothstep(0.3, 2.0, hit.z));",
+    "    env *= smoothstep(-" + PAD.toFixed(1) + ", 0.0, p.x) * (1.0 - smoothstep(W, W + " + PAD.toFixed(1) + ", p.x));",
+    "    vec2 wob = e / max(r, 1.0) * sin(r * 0.4 - hit.z * 8.0) * 2.0 * env;",
+    "    vec3 base = texture2D(u_tex2, clamp((bp + wob) / u_below.zw, 0.0, 1.0)).rgb;",
+    "    vec3 ink = texture2D(u_tex, vec2(clamp(hit.x / W, 0.0, 1.0), 1.0 - 0.5 / H)).rgb;",
+    "    float cover = smoothstep(0.0, 0.2, env);",
+    "    under = vec4(mix(base, ink, 0.7 * env) * cover, cover);",
+    "  }",
+    "  under = vec4(under.rgb * (1.0 - shadow), shadow + under.a * (1.0 - shadow));",
     "  if (alpha <= 0.001) {",
-    "    if (shadow <= 0.001) discard;",
-    "    gl_FragColor = vec4(0.0, 0.0, 0.0, shadow);",
+    "    if (under.a <= 0.001) discard;",
+    "    gl_FragColor = under;",
     "    return;",
     "  }",
     // Surface: treat the liquid as a rounded bead, thickest in the middle.
@@ -253,7 +311,6 @@
     "  vec3 n = normalize(vec3(g * (1.0 - hgt) * 1.8, max(hgt, 0.15)));",
     // Colour: the image itself stays put; below its edge the liquid carries the colours of the bottom
     // row of pixels, with a slight wobble, bent a little by the curve of the liquid like a lens.
-    // (Nothing here moves upwards.)
     "  float below = max(p.y - hb, 0.0);",
     "  float k = smoothstep(hb, hb + 10.0, p.y);",
     "  vec2 bend = n.xy * 5.0 * (1.0 - hgt);",
@@ -261,6 +318,11 @@
     "  float sx = p.x + (sin(p.y * 0.08 + u_time * 0.3) * 1.5 + bend.x) * k;",
     "  vec2 uv = clamp(vec2(sx, sy) / u_size, 0.5 / u_size, 1.0 - 0.5 / u_size);",
     "  vec3 col = texture2D(u_tex, p.y < hb ? clamp((p + bend * 0.3) / u_size, 0.0, 1.0) : uv).rgb;",
+    // A drop that has landed takes on the colour of the image absorbing it.
+    "  if (loose && lands && hit.z > 0.0) {",
+    "    vec3 into = texture2D(u_tex2, clamp(vec2(bp.x / u_below.z, 1.0 / u_below.w), 0.0, 1.0)).rgb;",
+    "    col = mix(col, into, smoothstep(0.1, 1.2, hit.z));",
+    "  }",
     // Thicker liquid absorbs more light, so the colour deepens towards the middle of a drop.
     "  col = mix(col, col * col, 0.3 * th * smoothstep(hb, hb + 4.0, p.y));",
     // Wet, not plastic: hardly any shading across the surface, just small sharp highlights. A key light
@@ -273,8 +335,7 @@
     "  float spec = pow(n1, 140.0) * 1.2 + pow(n2, 90.0) * 0.45 + pow(n1, 16.0) * 0.05;",
     "  vec3 lit = col * (0.9 + 0.14 * diff) + vec3(spec);",
     "  col = mix(col, lit, smoothstep(hb - 12.0, hb - 2.0, p.y));",
-    "  float a = alpha + shadow * (1.0 - alpha);",
-    "  gl_FragColor = vec4(col * alpha, a);",
+    "  gl_FragColor = vec4(col * alpha, alpha) + under * (1.0 - alpha);",
     "}"
   ].join("\n");
 
@@ -306,10 +367,12 @@
   gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
   var U = {};
-  ["u_rect", "u_view", "u_origin", "u_tex", "u_size", "u_time", "u_aa", "u_drip", "u_count", "u_spread"].forEach(function (n) {
+  ["u_rect", "u_view", "u_origin", "u_tex", "u_size", "u_time", "u_aa", "u_drip", "u_count", "u_spread", "u_below", "u_tex2"].forEach(function (n) {
     U[n] = gl.getUniformLocation(prog, n);
   });
-  gl.uniform1i(U.u_tex, 0);  gl.enable(gl.BLEND);
+  gl.uniform1i(U.u_tex, 0);
+  gl.uniform1i(U.u_tex2, 1);
+  gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
   // ---------- tiles ----------
@@ -360,11 +423,22 @@
       data[i * 4 + 1] = radius;
       data[i * 4 + 2] = len;
       data[i * 4 + 3] = rand() * 100;
-      maxLen = Math.max(maxLen, len * 1.25 + 1.3 * (110 + 1.75 * len) + radius * 6); // longest drip + falling drop
+      maxLen = Math.max(maxLen, len * 1.25 + radius * 6); // longest drip
     }
     t.drips = data;
     t.count = count;
-    t.ext = maxLen + 14; // room below the image for drips, falling drops and shadow
+    t.dripRoom = t.ext = maxLen + 14; // room below the image for drips and shadow; findLanding() adds the fall
+  }
+
+  // Where a tile's drops land, measured from its image's top-left corner: on the image below it, or, when
+  // there is none, out of sight behind the footer at the end of the page. Measured afresh every frame (from
+  // the positions in t.r), because the page can still shift after the images load.
+  function findLanding(t, b, pageBottom) {
+    var left = t.r.left + t.offX, top = t.r.top + t.offY;
+    t.below = b && b.ready ? b : null;
+    if (t.below) t.land = [b.r.left + b.offX - left, b.r.top + b.offY - top, b.W, b.H];
+    else t.land = [0, b ? 0 : pageBottom - top, 0, 0]; // 0: the image below is still loading, so no drops yet
+    t.ext = Math.max(t.dripRoom, t.land[1] - t.H + 60); // 60: the bloom where a drop lands
   }
 
   function upload(t) {
@@ -443,13 +517,15 @@
   }
 
   var resizeTimer;
+  function refit() {
+    resizeTimer = null;
+    roomForDrips();
+    tiles.forEach(function (t) { if (t.ready) { layout(t); makeDrips(t); upload(t); } });
+  }
   window.addEventListener("resize", function () {
     resize();
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(function () {
-      roomForDrips();
-      tiles.forEach(function (t) { if (t.ready) { layout(t); makeDrips(t); upload(t); } });
-    }, 150);
+    resizeTimer = setTimeout(refit, 150);
   });
 
   var t0 = performance.now();
@@ -462,11 +538,20 @@
     gl.uniform1f(U.u_time, (now - t0) / 1000);
     gl.uniform1f(U.u_aa, 0.75);
     gl.uniform2f(U.u_origin, -PAD, 0);
+    var cols = 0; // tiles in a row
+    for (var j = 0; j < tiles.length; j++) {
+      tiles[j].r = tiles[j].img.getBoundingClientRect();
+      if (cols === j && Math.abs(tiles[j].r.top - tiles[0].r.top) < 2) cols++;
+      // The squares can change size without the window doing so (e.g. when a scrollbar appears).
+      if (tiles[j].ready && Math.abs(tiles[j].img.clientWidth - tiles[j].box) > 0.5 && !resizeTimer) resizeTimer = setTimeout(refit, 150);
+    }
+    var pageBottom = document.documentElement.getBoundingClientRect().bottom;
     // Bottom rows first, so drips from the row above run over the images below.
     for (var i = tiles.length - 1; i >= 0; i--) {
       var t = tiles[i];
       if (!t.ready) continue;
-      var r = t.img.getBoundingClientRect();
+      var r = t.r;
+      findLanding(t, tiles[i + cols], pageBottom);
       var x = r.left + t.offX - PAD, y = r.top + t.offY;
       var w = t.W + PAD * 2, h = t.H + t.ext;
       if (y > vh || y + h < 0 || x > vw || x + w < 0) continue;
@@ -475,6 +560,10 @@
       gl.uniform4fv(U.u_drip, t.drips);
       gl.uniform1i(U.u_count, t.count);
       gl.uniform1f(U.u_spread, t.spread);
+      gl.uniform4fv(U.u_below, t.land);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, (t.below || t).tex);
+      gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, t.tex);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
