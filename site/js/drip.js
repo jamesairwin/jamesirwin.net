@@ -2,8 +2,9 @@
 //
 // One fixed, transparent WebGL canvas sits behind the page content. For each grid tile it redraws the
 // post image with its bottom edge melting: thick, lit drips that run out into the page and the gaps
-// below. Most drips swell, stretch and slowly draw back. Now and then one lets go of a drop, which falls onto
-// the image below and is absorbed by it, its colour blooming in the image for a moment.
+// below. Each drip runs down, then hangs for a minute or more, getting heavier, until it lets go of a drop,
+// which falls onto the image below and is absorbed by it, its colour blooming in the image for a moment. A
+// few stretch all the way down instead and drain into that image as a thread. Nothing moves back up.
 // The real <img> stays in the page (invisible) so links, focus, screen readers and search engines are
 // unaffected. If WebGL is missing, the context is lost, or the
 // visitor prefers reduced motion, nothing changes and the plain grid shows.
@@ -21,12 +22,17 @@
   var MAX_DRIPS = 20;
   var PAD = 16;        // px of room left/right of each image for shadows
   var MAX_DPR = 2;
-  var SLOWNESS = 1.5;  // 1 = original speed; higher = slower drips (each one takes 9-21 s times this)
+  var SLOWNESS = 1.5;  // 1 = original speed; higher = slower drips (each one runs down for 6-14 s times this)
   var THICKNESS = 1.6; // how gloopy the liquid is: 1 = thin runny drips, 2 = very thick and gloopy
-  var DROPS = 0.1;     // how often a drip lets go of a drop: 0 = never, 0.1 = one time in ten, 1 = every time
+  var HANG = 150;      // how long a drip hangs before it lets go, on average (seconds): higher = fewer drops
+  var SOAK = 0.1;      // how many drips reach down and drain into the image below instead: 0 = none, 0.1 = one in ten
   var FALL = 1;        // how fast a drop falls once it breaks away: 1 = normal, 2 = twice as fast, 0.5 = slower
   var DRIFT = 5;      // how far a drip's path meanders from a straight line (px): 0 = straight down
   var SHADOW = 0.1;  // darkness of the shadow behind the drips: 0 = none, 0.2 = original, 0.4 = strong
+
+  // How a drip ends takes TAIL seconds; its drop breaks away LET_GO seconds in, which leaves time to fall and land.
+  var LET_GO = 2;
+  var TAIL = Math.max(14, LET_GO + 6 / Math.sqrt(FALL));
 
   // ---------- WebGL setup ----------
 
@@ -93,15 +99,13 @@
     "}",
 
     // One drip's life:
-    //   0.00-0.14  a bead of liquid gathers at the edge
-    //   0.14-0.66  it runs down, speeding up as it gets heavier, with small hesitations (stick, then slip),
-    //              leaving a thin trail behind a heavier teardrop
-    // Then, for most drips:
-    //   0.72-1.00  it isn't heavy enough to fall, so it slowly draws back and sinks into the edge
-    // or, for the few that let go (DROPS):
-    //   0.62-0.72  the trail thins away to nothing
-    //   0.70-      the drop breaks away, falls, and lands on the image below. There is always time for this
-    //              before the cycle ends.
+    //   - a bead of liquid gathers at the edge and runs down, speeding up as it gets heavier, with small
+    //     hesitations (stick, then slip), leaving a thin trail behind a heavier teardrop
+    //   - it hangs for a long time (HANG), creeping lower and swelling almost imperceptibly
+    //   - then it ends in one of three ways:
+    //       drop: the trail thins away, the drop breaks off, falls, and lands on the image below
+    //       soak: for a few (SOAK), it stretches until it touches the image below and drains into it
+    //       thin: with nothing suitable below to land on, it slowly thins away where it hangs
     // Each new cycle starts a fresh drip at a slightly different spot along the edge, with its own
     // length, thickness and lumpiness, and a path steered by its colour, so no two drips run the same way.
 
@@ -136,6 +140,17 @@
     "  return lean * y + drift * 2.0 * wander * smoothstep(0.0, 40.0, y);",
     "}",
 
+    // The low mound a drop makes as it sinks into the image below, `age` seconds after touching it at hx.
+    "float mound(vec2 p, float hx, float rb, float age) {",
+    "  gHit = vec3(hx, rb, age);",
+    "  float mh = rb * 0.9 * smoothstep(0.0, 0.14, age) * exp(-age * 2.2) * (1.0 + 0.25 * sin(age * 13.0) * exp(-age * 2.5));",
+    "  if (mh < 0.3) return 1e5;",
+    "  vec2 m = vec2(rb * (0.8 + 2.0 * (1.0 - exp(-age * 3.0))), mh);",
+    "  vec2 e = p - vec2(hx, u_below.y);",
+    "  float k0 = length(e / m), k1 = length(e / (m * m));",
+    "  return k0 * (k0 - 1.0) / max(k1, 1e-4) + 0.8 * smoothstep(0.6, 1.4, age);",
+    "}",
+
     // A teardrop that broke away `t` seconds ago. It falls in real time, not at the slow pace of the drip
     // cycle: from a gentle start it gathers speed like falling liquid. Its colour (through noise) sets how
     // strongly it is pulled down. When it reaches the image below it sinks in, spreading into a low mound
@@ -168,14 +183,7 @@
     "  float age = t - (sqrt(625.0 + 2.0 * g * gap) - 25.0) / g;",
     "  if (age <= 0.0) return d;",
     "  float hx = cx + pathOff(u_below.y - H, lean, drift, key);",
-    "  gHit = vec3(hx, rb, age);",
-    "  float mh = rb * 0.9 * smoothstep(0.0, 0.14, age) * exp(-age * 2.2) * (1.0 + 0.25 * sin(age * 13.0) * exp(-age * 2.5));",
-    "  if (mh < 0.3) return d;",
-    "  vec2 m = vec2(rb * (0.8 + 2.0 * (1.0 - exp(-age * 3.0))), mh);",
-    "  vec2 e = p - vec2(hx, u_below.y);",
-    "  float k0 = length(e / m), k1 = length(e / (m * m));",
-    "  float dm = k0 * (k0 - 1.0) / max(k1, 1e-4) + 0.8 * smoothstep(0.6, 1.4, age);",
-    "  return smin(d, dm, rb * 0.5);",
+    "  return smin(d, mound(p, hx, rb, age), rb * 0.5);",
     "}",
 
     // Returns the drip's signed distance.
@@ -183,60 +191,88 @@
     // Skip drips too far away sideways to reach this pixel (keeps the shader fast).
     "  float reach = max(dr.z * 1.25, u_below.y - H);",
     "  if (abs(p.x - dr.x) > u_spread * 0.5 + 0.16 * reach + " + (2 * DRIFT + 6 * THICKNESS).toFixed(1) + " + dr.y * 5.0) return 1e5;",
-    "  float period = (9.0 + 12.0 * fract(dr.w * 7.13)) * " + SLOWNESS.toFixed(2) + ";",
+    "  float base = (9.0 + 12.0 * fract(dr.w * 7.13)) * " + SLOWNESS.toFixed(2) + ";",
+    "  float hang = " + HANG.toFixed(1) + " * (0.6 + 0.8 * fract(dr.w * 3.77));",
+    "  float period = base * 0.66 + hang + " + TAIL.toFixed(1) + ";",
     "  float c = u_time / period + dr.w;",
-    "  float s = fract(c);",
-    "  bool lets = u_below.y > H + 24.0 && hash(floor(c) * 13.7 + dr.w + 6.1) < " + DROPS.toFixed(3) + ";",
-    "  if (!lets && p.y > H + dr.z * 1.25 + dr.y * 6.0 + 12.0) return 1e5;",   // too far below
+    "  float T = fract(c) * period;",                              // seconds into this drip's life
+    "  float e = T - (period - " + TAIL.toFixed(1) + ");",         // seconds into its ending (negative before)
+    "  if (e < 0.0 && p.y > H + dr.z * 1.25 + dr.y * 6.0 + 12.0) return 1e5;", // too far below
     "  float rad, len, cx, drift, lean, key, seed;",
     "  cycle(dr, floor(c), H, rad, len, cx, drift, lean, key, seed);",
-    // Only let go over the image below (it may be narrower), and early enough to have some way to fall.
+    "  float gap = u_below.y - H;",
+    "  float hx = cx + pathOff(max(gap, 0.0), lean, drift, key);",
+    "  bool lets = gap > 24.0;",
+    "  bool soak = false;",
     "  if (lets && u_below.z > 0.0) {",
-    "    float hx = cx + pathOff(u_below.y - H, lean, drift, key);",
+    // Only over the image below (it may be narrower), and not onto a white border: a drop would seem to
+    // land on nothing.
     "    lets = hx > u_below.x + rad * 3.3 && hx < u_below.x + u_below.z - rad * 3.3;",
-    // Not onto a white border: it would seem to land on nothing.
     "    vec3 onto = texture2D(u_tex2, vec2((hx - u_below.x) / u_below.z, 2.0 / u_below.w)).rgb;",
     "    if (min(onto.r, min(onto.g, onto.b)) > 0.93) lets = false;",
+    "    soak = lets && hash(seed + 6.1) < " + SOAK.toFixed(3) + ";",
     "  }",
-    "  if (lets) len = min(len, 0.45 * (u_below.y - H));",
+    "  if (lets) len = min(len, gap * (0.35 + 0.3 * hash(seed + 8.3)));", // leave some way to fall
     "  float rMax = rad * 1.9;",
     "  float y = max(p.y - H, 0.0);",
     "  vec2 q = vec2(p.x - pathOff(y, lean, drift, key), p.y);",
+    "  float s = T / base;",
     "  float u = clamp((s - 0.14) / 0.52, 0.0, 1.0);",
-    "  u += 0.12 * u * (1.0 - u) * sin(u * 19.0 + 6.28 * hash(seed + 11.3));", // hesitates, but still never moves up
-    "  float back = lets ? 0.0 : smoothstep(0.72, 0.98, s);",
-    "  float L = len * u * u * (1.4 - 0.4 * u) * (1.0 - back);",   // accelerates
+    "  u += 0.12 * u * (1.0 - u) * sin(u * 19.0 + 6.28 * hash(seed + 11.3));", // hesitates, but never moves up
+    "  float heavy = clamp((T - base * 0.66) / hang, 0.0, 1.0);",  // gathers weight while it hangs
+    "  float L = len * (0.88 * u * u * (1.4 - 0.4 * u) + 0.12 * heavy);",
     "  float appear = smoothstep(0.0, 0.06, s);",
-    "  if (!lets) appear *= 1.0 - smoothstep(0.88, 1.0, s);",      // sinks back into the edge
     "  float swell = smoothstep(0.0, 0.14, s);",
     "  float neck = appear;",
-    "  if (lets) neck *= 1.0 - smoothstep(0.62, 0.72, s);",        // trail thins quickly as the drop breaks away
+    "  float b0 = e - " + LET_GO.toFixed(1) + ";",                 // seconds since the drop broke away
+    "  float touch = -1.0;",                                       // seconds since a soaking drip reached the image
+    "  if (soak) {",
+    "    float k = clamp(e / 5.0, 0.0, 1.0);",
+    "    float full = gap + rad * 1.6;",
+    "    touch = e - 5.0 * sqrt(clamp((gap - rad * 0.75 - L) / (full - L), 0.0, 1.0));",
+    "    L = mix(L, full, k * k);",
+    "    neck *= mix(1.0, 0.45, smoothstep(0.0, 5.0, e)) * (1.0 - smoothstep(8.5, 10.5, e));", // drains to a thread, then is gone
+    "  } else if (lets) {",
+    "    neck *= 1.0 - smoothstep(-1.8, 0.4, b0);",                // trail thins quickly as the drop breaks away
+    "  } else {",
+    "    appear *= 1.0 - smoothstep(0.0, " + TAIL.toFixed(1) + ", e);",
+    "    neck = appear;",
+    "  }",
     "  float r1 = rMax * neck;",
     "  float r2 = rad * " + Math.min(0.85, 0.5 + 0.25 * (THICKNESS - 1)).toFixed(2) + " * neck;", // trail thinner than the drop (less so when thick)
     "  float d = 1e5;",
-    "  if (r1 > 0.25) {",
+    "  if (r1 > 0.05) {",
     "    float h = max(L + r1 - r2, r1 - r2 + 0.5);",
     "    d = sdUnevenCapsule(q - vec2(cx, H - r1), r1, r2, h);",
     // Lumpy width: the liquid bulges and pinches a little along its length.
     "    float lump = sin(y * (0.09 + 0.07 * hash(seed + 9.7)) + 6.28 * hash(seed + 10.3));",
     "    d -= lump * r2 * 0.18 * smoothstep(4.0, 14.0, y);",
+    "    d += 5.0 * (1.0 - smoothstep(0.0, 0.3, neck));",          // the last of it fades, shadow and all, rather than leaving a hairline
     "  }",
-    "  if (lets && s >= 0.7) {",
+    "  if (lets && !soak && b0 >= 0.0) {",
     "    gAtt = min(gAtt, d);",
-    "    float dd = droplet(p, H, (s - 0.7) * period, rad, len, cx, lean, drift, key);",
+    "    float dd = droplet(p, H, b0, rad, len, cx, lean, drift, key);",
     "    gDrop = min(gDrop, dd);",
     "    return smin(d, dd, max(r2, 0.3) * 1.3);",
     "  }",
     // The heavier drop at the tip: a teardrop, narrower where it joins the trail, stretched as it
     // runs and most of all just before it breaks away.
-    "  float rb = rad * (0.7 + 0.45 * swell) * appear;",
-    "  if (rb > 0.25) {",
+    "  float rb = rad * (0.7 + 0.25 * swell + 0.2 * heavy) * appear;",
+    "  if (rb > 0.05 && touch < 1.2) {",
     "    vec2 b = q - vec2(cx, H + L - rad * 0.4);",
-    "    b.y /= 1.0 + 0.25 * u * (1.0 - back) + (lets ? 0.6 * smoothstep(0.63, 0.7, s) : 0.0);",
+    "    b.y /= 1.0 + 0.25 * u + (lets && !soak ? 0.6 * smoothstep(-1.5, 0.0, b0) : 0.0);",
     "    b.x *= 1.0 + 0.4 * clamp(-b.y / rb, 0.0, 1.0);",
-    "    d = smin(d, length(b) - rb, max(r2, 0.3) * 1.3);",
+    "    float db = length(b) - rb + 5.0 * (1.0 - smoothstep(0.0, 0.3, appear));",
+    "    d = smin(d, db, max(r2, 0.3) * 1.3);",
     "  }",
-    "  gAtt = min(gAtt, d);",
+    "  if (touch > 0.0) {",
+    // Draining: the bloom holds while liquid keeps arriving, then fades like a drop's.
+    "    float age = min(touch, 0.5) + max(touch - 5.0, 0.0);",
+    "    d = smin(d, mound(p, hx, rad * 1.15, age), rad * 0.6);",
+    "    gDrop = min(gDrop, d);",
+    "  } else {",
+    "    gAtt = min(gAtt, d);",
+    "  }",
     "  return d;",
     "}",
 
@@ -321,7 +357,7 @@
     // A drop that has landed takes on the colour of the image absorbing it.
     "  if (loose && lands && hit.z > 0.0) {",
     "    vec3 into = texture2D(u_tex2, clamp(vec2(bp.x / u_below.z, 1.0 / u_below.w), 0.0, 1.0)).rgb;",
-    "    col = mix(col, into, smoothstep(0.1, 1.2, hit.z));",
+    "    col = mix(col, into, smoothstep(0.1, 1.2, hit.z) * smoothstep(u_below.y - hit.y * 2.0, u_below.y, p.y));",
     "  }",
     // Thicker liquid absorbs more light, so the colour deepens towards the middle of a drop.
     "  col = mix(col, col * col, 0.3 * th * smoothstep(hb, hb + 4.0, p.y));",
