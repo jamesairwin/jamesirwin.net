@@ -2,7 +2,7 @@
 //
 // One fixed, transparent WebGL canvas sits behind the page content. For each grid tile it redraws the
 // post image with its bottom edge melting: thick, lit drips that run out into the page and the gaps
-// below. Each drip runs down, then hangs for a minute or more, getting heavier, until it lets go of a drop,
+// below. Each drip runs down, then hangs for a while, getting heavier, until it lets go of a drop,
 // which falls onto the image below and is absorbed by it, its colour blooming in the image for a moment. A
 // few stretch all the way down instead and drain into that image as a thread. Nothing moves back up.
 // The real <img> stays in the page (invisible) so links, focus, screen readers and search engines are
@@ -24,7 +24,7 @@
   var MAX_DPR = 2;
   var SLOWNESS = 1.5;  // 1 = original speed; higher = slower drips (each one runs down for 6-14 s times this)
   var THICKNESS = 1.6; // how gloopy the liquid is: 1 = thin runny drips, 2 = very thick and gloopy
-  var HANG = 150;      // how long a drip hangs before it lets go, on average (seconds): higher = fewer drops
+  var HANG = 30;       // how long a drip hangs before it lets go, on average (seconds): higher = fewer drops
   var SOAK = 0.1;      // how many drips reach down and drain into the image below instead: 0 = none, 0.1 = one in ten
   var FALL = 1;        // how fast a drop falls once it breaks away: 1 = normal, 2 = twice as fast, 0.5 = slower
   var DRIFT = 5;      // how far a drip's path meanders from a straight line (px): 0 = straight down
